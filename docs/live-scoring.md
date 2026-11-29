@@ -12,7 +12,7 @@ The leaderboard ranks net score **relative to par on completed holes**, with tie
 
 Uses the existing verified Arlington Lakes front-nine configuration and the playing handicap frozen at tee-sheet publication. Positive strokes go to the hardest holes first; plus handicaps give strokes back on the easiest holes first. Course and handicap snapshots cannot change after a round starts. Back-nine/unsupported formats remain unavailable for new automated scoring, as before; historical scores remain readable.
 
-`league_scorecards` is readable only by linked league accounts or commissioners. Direct browser writes are revoked. All mutations go through an authenticated, ownership-checked private function and invoker wrapper. Revision checks reject stale edits and stale review submissions. A round-row lock serializes publication, card creation, edits, and final submission. Migration `20261129180500_enforce_hole_score_cap.sql` enforces par plus four on each hole across supported formats. The legacy total-only endpoint directs players to the live card because a total cannot validate a per-hole cap. Official scores remain separate from drafts.
+`league_scorecards` is readable only by linked league accounts or commissioners. Direct browser writes are revoked. All mutations go through an authenticated, ownership-checked private function and invoker wrapper. Revision checks reject stale edits and stale review submissions. A round-row lock serializes publication, card creation, edits, and final submission. Migration `20261129183126_enforce_hole_score_cap.sql` enforces par plus four on each hole across supported formats. The legacy total-only endpoint directs players to the live card because a total cannot validate a per-hole cap. Official scores remain separate from drafts.
 
 ## Release
 
@@ -20,7 +20,7 @@ This feature branch is based on production `main`, independently of signup PR #9
 
 Live verification confirmed row-level security, linked-player reads, no anonymous access, no direct authenticated writes, and an invoker public API. The security advisor reported no new findings. All 402 historical score rows retained fingerprint `09c13187cc043894589923571dd81e96`. The migration filename matches the applied Supabase migration version. No live rounds or scores were fabricated for testing.
 
-The par-plus-four migration is prepared for rollout with the updated frontend. It leaves previously submitted cards intact. An open card containing an older score above the limit can be edited before submission.
+The par-plus-four migration was applied to the Lakes League project on November 29, 2026. It leaves previously submitted cards intact. An open card containing an older score above the limit can be edited before submission.
 
 ## Verification
 
