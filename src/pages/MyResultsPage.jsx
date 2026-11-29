@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Flag, Trophy, ArrowUpRight } from 'lucide-react';
+import { Flag, ArrowUpRight } from 'lucide-react';
 import { useLeague } from '../LeagueContext';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import PlayerAccountGate from '../components/PlayerAccountGate';
@@ -25,17 +25,17 @@ function ResultsContent({ playerId }) {
   const periods = historyPeriods(fullHistory.rounds);
   const summary = period === 'all' ? fullHistory : summarizePlayerResults({ playerId, scores: playerScores, weeks, games: weeklyGames, period });
   const changePeriod = value => { const next = new URLSearchParams(searchParams); if (value === 'all') next.delete('year'); else next.set('year', value); setSearchParams(next); };
+  const latest = summary.rounds[0];
   const metrics = [
     { label: 'Rounds', value: summary.roundCount },
-    { label: 'Avg. gross', value: summary.averageGross?.toFixed(1) ?? '—' },
-    { label: 'Best gross', value: summary.bestGross ?? '—' },
-  ];
+    { label: 'Avg. individual net', value: summary.averageNet?.toFixed(1) },
+    { label: latest?.isTeam ? 'Latest team net' : 'Best gross', value: latest?.isTeam ? latest.net : summary.bestGross },
+  ].filter(metric => metric.value != null);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-charcoal-600">Your history</p>
           <h1 className="mt-1 font-display text-3xl font-semibold text-forest-950">My results</h1>
           <p className="mt-2 text-sm text-charcoal-600">Every round, all in one place.</p>
         </div>
@@ -46,7 +46,8 @@ function ResultsContent({ playerId }) {
 
       {isLoading ? <Card><CardContent className="p-6 text-sm text-charcoal-600" role="status">Loading your rounds…</CardContent></Card> : dataError ? <Card><CardContent className="p-6 text-sm leading-relaxed text-charcoal-600">Your results are temporarily unavailable. Reload the league to see your complete history.</CardContent></Card> : <>
         <HistoryPeriodFilter value={period} periods={periods} onChange={changePeriod} label="Results year" />
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        {latest?.date && <p className="text-sm">Latest recorded round · {formatRoundDate(latest.date)}, {latest.date.slice(0, 4)}</p>}
+        <div className="flex flex-wrap gap-3 [&>*]:min-w-24 [&>*]:flex-1">
           {metrics.map(metric => <Card key={metric.label} className="rounded-2xl border-border shadow-sm">
             <CardContent className="p-3 sm:p-5">
               <p className="text-xs font-medium text-charcoal-600">{metric.label}</p>
@@ -54,7 +55,7 @@ function ResultsContent({ playerId }) {
             </CardContent>
           </Card>)}
         </div>
-        <p className="!mt-3 text-xs leading-relaxed text-charcoal-600">Gross averages and personal bests use individual rounds only. Team scores are shown separately below.</p>
+        <p className="!mt-3 text-xs leading-relaxed text-charcoal-600">{summary.teamCount} team · {summary.individualCount} individual. Individual averages exclude team scores.</p>
 
         {summary.rounds.length === 0 ? <Card className="rounded-2xl border-dashed shadow-none">
           <CardContent className="flex flex-col items-center px-5 py-10 text-center">
@@ -72,7 +73,7 @@ function ResultsContent({ playerId }) {
             <CardContent className="p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-charcoal-600">{round.label}{round.date && !round.dateBasedId ? ` · ${formatRoundDate(round.date)}${period === 'all' ? `, ${round.date.slice(0, 4)}` : ''}` : ''}{!round.date ? ' · Undated' : ''}{round.nineHoles ? ` · ${round.nineHoles === 'back' ? 'Back' : 'Front'} nine` : ''}</p>
+                  <p className="text-xs font-medium text-charcoal-600">{round.date ? `${formatRoundDate(round.date)}, ${round.date.slice(0, 4)}` : round.label}{!round.date ? ' · Undated' : ''}{round.nineHoles ? ` · ${round.nineHoles === 'back' ? 'Back' : 'Front'} nine` : ''}</p>
                   <h3 className="mt-1 text-sm font-semibold leading-snug text-forest-950 sm:text-base">{round.gameName}</h3>
                 </div>
                 <Badge variant="secondary" className="shrink-0 whitespace-nowrap rounded-full text-[10px]">{round.isTeam ? 'Team score' : 'Individual'}</Badge>
@@ -87,15 +88,13 @@ function ResultsContent({ playerId }) {
                   <dd className="mt-1 text-xl font-semibold tabular-nums text-forest-950">{scoreText(metric.value)}</dd>
                 </div>)}
               </dl>
+              {weeks.some(week => String(week.id) === String(round.weekId) && ['published', 'finalized'].includes(week.status) && !week.weatherCancelled) && <Link className="mt-2 inline-flex min-h-11 items-center text-sm underline" to={`/results?week=${encodeURIComponent(round.weekId)}`}>View round results</Link>}
               {round.isTeam && <p className="mt-3 text-[11px] leading-relaxed text-charcoal-600">Team result · excluded from your individual average.</p>}
             </CardContent>
           </Card>)}
         </section>}
 
-        {summary.individualCount > 0 && <div className="flex items-start gap-3 rounded-2xl bg-forest-900/[0.06] p-4 text-sm text-forest-950">
-          <Trophy className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <p className="leading-relaxed">{summary.individualCount} individual {summary.individualCount === 1 ? 'round' : 'rounds'}{summary.averageNet != null ? ` · ${summary.averageNet.toFixed(1)} average net` : ''}{summary.teamCount > 0 ? ` · ${summary.teamCount} team ${summary.teamCount === 1 ? 'round' : 'rounds'}` : ''}.</p>
-        </div>}
+
       </>}
     </div>
   );

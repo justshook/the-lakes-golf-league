@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Trophy } from 'lucide-react';
 import { useLeague } from '../LeagueContext';
 import { CHAMPIONSHIP_ROUNDS_COUNTED } from '../constants';
@@ -20,11 +20,15 @@ function EmptyState({ children }) {
 /** Recorded sporting results only; this page never calculates or initiates payouts. */
 export default function LeaderboardPage() {
   const {
-    players = [], weeks = [], weeklyGames = [], playerScores = [], selectedWeek, setSelectedWeek,
-    leaderboardView = 'season', setLeaderboardView, championshipStandings = [], getPlayerFlight, getPayoutLabel,
+    players = [], weeks = [], weeklyGames = [], playerScores = [], selectedWeek,
+    championshipStandings = [], getPlayerFlight, getPayoutLabel,
   } = useLeague();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab');
+  const leaderboardView = ['weekly', 'championship'].includes(tab) ? tab : 'season';
+  const update = (key, value) => setParams(current => { const next = new URLSearchParams(current); next.set(key, value); return next; });
   const orderedWeeks = [...weeks].sort((a, b) => (a.date || '').localeCompare(b.date || '') || Number(a.id) - Number(b.id));
-  const week = orderedWeeks.find(item => sameId(item.id, selectedWeek)) || orderedWeeks[0];
+  const week = orderedWeeks.find(item => sameId(item.id, params.get('week') ?? selectedWeek)) || orderedWeeks[0];
   const game = weeklyGames.find(item => sameId(item.weekId, week?.id));
   const sortedPlayers = [...players].sort((a, b) => Number(b.totalMoney || 0) - Number(a.totalMoney || 0) || a.name.localeCompare(b.name));
   const totalAwards = sortedPlayers.reduce((sum, item) => sum + Number(item.totalMoney || 0), 0);
@@ -48,7 +52,7 @@ export default function LeaderboardPage() {
 
   return <div className="mx-auto max-w-5xl space-y-5">
     <header><p className="page-eyebrow">Recorded league history</p><h1 className="page-heading mt-1">Standings</h1><p className="mt-2 text-sm text-charcoal-600">Recorded scores, winnings, and the 2026 championship archive.</p></header>
-    <Tabs value={leaderboardView} onValueChange={setLeaderboardView} className="space-y-5">
+    <Tabs value={leaderboardView} onValueChange={value => update('tab', value)} className="space-y-5">
       <TabsList className="grid h-auto w-full grid-cols-3 rounded-full bg-cream-200 p-1"><TabsTrigger value="season" className="min-h-11 rounded-full px-1 text-xs sm:text-sm">Winnings</TabsTrigger><TabsTrigger value="weekly" className="min-h-11 rounded-full px-1 text-xs sm:text-sm">By week</TabsTrigger><TabsTrigger value="championship" className="min-h-11 rounded-full px-1 text-xs sm:text-sm">Championship</TabsTrigger></TabsList>
       <TabsContent value="season" className="space-y-4">
         <Card className="overflow-hidden rounded-2xl border-0 bg-forest-950 text-cream-100 shadow-none"><CardContent className="flex items-center gap-4 p-5"><span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/10"><Trophy className="size-5 text-gold-300" aria-hidden="true" /></span><div><p className="text-xs text-cream-200/80">Recorded winnings awarded</p><p className="mt-1 font-display text-3xl font-semibold tabular-nums">{money(totalAwards)}</p></div></CardContent></Card>
@@ -62,7 +66,7 @@ export default function LeaderboardPage() {
         })}</CardContent></Card>}
       </TabsContent>
       <TabsContent value="weekly" className="space-y-5">
-        <div className="space-y-2"><label htmlFor="standings-week" className="text-sm font-semibold">Round</label><select id="standings-week" className="min-h-12 w-full rounded-xl border bg-card px-3 text-base" value={week?.id ?? ''} disabled={!weeks.length} onChange={event => { const target = weeks.find(item => sameId(item.id, event.target.value)); if (target) setSelectedWeek(target.id); }}>{orderedWeeks.map(item => <option key={item.id} value={item.id}>{item.label || (String(item.id).length > 4 ? 'Round' : `Week ${item.id}`)}{item.date ? ` · ${formatRoundDate(item.date)}` : ''}</option>)}</select></div>
+        <div className="space-y-2"><label htmlFor="standings-week" className="text-sm font-semibold">Round</label><select id="standings-week" className="min-h-12 w-full rounded-xl border bg-card px-3 text-base" value={week?.id ?? ''} disabled={!weeks.length} onChange={event => { const target = weeks.find(item => sameId(item.id, event.target.value)); if (target) update('week', target.id); }}>{orderedWeeks.map(item => <option key={item.id} value={item.id}>{item.label || (String(item.id).length > 4 ? 'Round' : `Week ${item.id}`)}{item.date ? ` · ${formatRoundDate(item.date)}` : ''}</option>)}</select></div>
         <div><p className="page-eyebrow">{week?.label || (String(week?.id || '').length > 4 ? formatRoundDate(week?.date) : `Week ${week?.id ?? '—'}`)}</p><h2 className="mt-1 font-display text-xl font-semibold text-forest-950">{game?.gameName || 'Round results'}</h2></div>
         <section aria-labelledby="weekly-scores-heading" className="space-y-3"><h3 id="weekly-scores-heading" className="text-sm font-semibold">Recorded scores</h3>{rows.length === 0 ? <EmptyState>No scores have been recorded for this round.</EmptyState> : rows.map(row => <Card key={row.key} className="content-card"><CardContent className="p-4"><div className="flex items-start justify-between gap-3"><h4 className="min-w-0 break-words text-sm font-semibold text-forest-950">{row.names.join(' & ')}</h4><Badge variant="secondary" className="shrink-0 rounded-full text-[10px]">{game?.teamType ? 'Team' : 'Individual'}</Badge></div>{row.conflicting ? <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">Team score records differ. The commissioner needs to review this result.</p> : <dl className="mt-3 grid grid-cols-2 divide-x rounded-xl bg-secondary/50 py-3">{[{ label: 'Gross', value: row.gross }, { label: 'Net', value: row.net }].map(metric => <div key={metric.label} className="text-center"><dt className="text-xs text-charcoal-600">{metric.label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{metric.value ?? '—'}</dd></div>)}</dl>}</CardContent></Card>)}</section>
         <section aria-labelledby="weekly-awards-heading" className="space-y-3"><div className="flex items-center justify-between gap-2"><h3 id="weekly-awards-heading" className="text-sm font-semibold">Winnings awarded</h3><span className="text-sm font-semibold tabular-nums text-forest-950">{money(weeklyAwards.reduce((sum, item) => sum + item.amount, 0))}</span></div>{weeklyAwards.length === 0 ? <EmptyState>No awards have been recorded for this round.</EmptyState> : <Card className="content-card"><CardContent className="divide-y p-0">{weeklyAwards.map(item => <div key={`${item.player.id}:${item.category}`} className="flex items-center justify-between gap-3 p-4"><div className="min-w-0"><p className="break-words text-sm font-semibold">{item.player.name}</p><p className="mt-1 break-words text-xs text-charcoal-600">{getPayoutLabel?.(week.id, item.category) || item.category}</p></div><span className="shrink-0 text-sm font-semibold tabular-nums">{money(item.amount)}</span></div>)}</CardContent></Card>}</section>

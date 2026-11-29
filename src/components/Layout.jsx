@@ -20,8 +20,34 @@ export default function Layout() {
   const { user, profile, isAdmin, isDemo, signOut } = usePlayerSession();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const mainRef = React.useRef(null);
+  const previousPath = React.useRef(null);
+  React.useEffect(() => {
+    const main = mainRef.current;
+    const changed = previousPath.current !== null && previousPath.current !== location.pathname;
+    const sync = () => {
+      const heading = [...(main?.querySelectorAll('h1') ?? [])].find(item => item.getClientRects().length);
+      if (!heading) return false;
+      document.title = `${heading.textContent.trim()} · Arlington Lakes Golf League`;
+      if (location.hash) {
+        const target = document.getElementById(location.hash.slice(1));
+        if (target) target.scrollIntoView();
+      }
+      if (changed && !location.hash && (document.activeElement === document.body || !main.contains(document.activeElement))) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+      return true;
+    };
+    previousPath.current = location.pathname;
+    if (sync() || !main) return;
+    const observer = new MutationObserver(() => { if (sync()) observer.disconnect(); });
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+    return () => observer.disconnect();
+  }, [location.pathname, location.hash]);
   const [signOutError, setSignOutError] = React.useState('');
   const [accountOpen, setAccountOpen] = React.useState(false);
+  const isScorecard = location.pathname.startsWith('/round/');
   const legacyPage = ['/rules', '/admin/manage'].some(path => location.pathname === path || location.pathname.startsWith(`${path}/`));
   const activeTab = searchParams.get('tab') || 'week';
   const accountPage = ['/login', '/account/password', '/account/setup', '/privacy'].includes(location.pathname);
@@ -36,8 +62,8 @@ export default function Layout() {
     <div className={cn('min-h-dvh pb-24 lg:pb-0', legacyPage ? 'bg-forest-950' : 'bg-background')}>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-cream-100 focus:p-4">Skip to content</a>
       {isDemo && <div className="bg-cream-300 px-4 py-2 text-center text-[11px] font-medium text-forest-950">Preview with sample players · Changes stay in this browser</div>}
-      <header className="border-b border-white/10 bg-forest-950 text-cream-100">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:gap-4 sm:px-5 md:py-5">
+      <header className="dark-focus border-b border-white/10 bg-forest-950 text-cream-100">
+        <div className={cn("mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-5 md:py-5", isScorecard ? "py-2" : "py-4")}>
           <Link to="/" aria-label="The Lakes — My Week" className="flex shrink-0 items-center gap-2 sm:gap-3">
             <span className="flex size-10 items-center justify-center rounded-full border border-gold-500/50 text-gold-400"><Flag className="size-5" strokeWidth={1.5} aria-hidden="true" /></span>
             <span><span className="block font-serif text-[25px] sm:text-[29px] font-semibold leading-7">The Lakes</span><span className="block text-[9px] font-medium uppercase tracking-[0.24em] text-cream-200/70">Monday golf league</span></span>
@@ -50,7 +76,7 @@ export default function Layout() {
             {user ? <>
               <button aria-label={`Open account for ${name}`} onClick={() => setAccountOpen(true)} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-cream-200 text-xs font-bold text-forest-950">{initials}</button>
               <Button variant="ghost" size="icon" className="hidden rounded-full text-cream-200 hover:bg-white/10 hover:text-white sm:inline-flex" onClick={handleSignOut} aria-label="Sign out"><LogOut className="size-4" /></Button>
-            </> : <Button asChild variant="secondary" className="rounded-full px-5 text-xs"><Link to="/login">Sign in</Link></Button>}
+            </> : <Button asChild variant="secondary" className="rounded-full px-5 text-xs"><Link to={"/login?" + new URLSearchParams({ next: location.pathname + location.search + location.hash })}>Sign in</Link></Button>}
           </div>
         </div>
       </header>
@@ -61,8 +87,8 @@ export default function Layout() {
         <Button asChild variant="ghost" className="ml-auto text-cream-200"><Link to="/admin">Overview</Link></Button>
       </nav>}
       {dataError && <div role="alert" className="mx-auto mt-4 flex max-w-5xl flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><div><p className="font-semibold">Some league information couldn’t load.</p><p className="mt-1 text-xs leading-5">Schedules and totals may be incomplete. Please reload before making changes.</p></div><Button variant="outline" size="sm" onClick={() => refreshData?.()} disabled={isLoading}>Try again</Button></div>}
-      <main id="main-content" className="mx-auto min-h-[65vh] max-w-6xl px-4 py-6 sm:px-6 md:py-9">
-        {isLoading && !accountPage ? <div role="status" className={cn('flex min-h-[45vh] flex-col items-center justify-center gap-3 text-sm', legacyPage ? 'text-cream-200' : 'text-charcoal-600')}><LoaderCircle className="size-7 animate-spin" aria-hidden="true" />Loading your league…</div> : <React.Suspense fallback={<div role="status" className="flex min-h-[40vh] items-center justify-center gap-3 text-sm text-charcoal-600"><LoaderCircle className="size-5 animate-spin" aria-hidden="true" />Loading page…</div>}><Outlet /></React.Suspense>}
+      <main ref={mainRef} id="main-content" tabIndex={-1} className={cn("mx-auto min-h-[65vh] max-w-6xl px-4 sm:px-6 md:py-9", isScorecard ? "py-3" : "py-6")}>
+        {isLoading && !accountPage ? <div role="status" className={cn('flex min-h-[45vh] flex-col items-center justify-center gap-3 text-sm', legacyPage ? 'text-cream-200' : 'text-charcoal-600')}><LoaderCircle className="size-7 animate-spin" aria-hidden="true" />Loading your league…</div> : <React.Suspense fallback={<div role="status" className="flex min-h-[40vh] items-center justify-center gap-3 text-sm text-charcoal-600"><LoaderCircle className="size-5 animate-spin" aria-hidden="true" />Loading page…</div>}><>{location.state?.passwordUpdated && <p role="status" className="mb-4 rounded-lg bg-cream-200 p-3 text-sm">Password saved.</p>}<Outlet /></></React.Suspense>}
       </main>
       <footer className={cn('mx-auto hidden max-w-6xl items-center justify-between border-t px-6 py-6 text-xs md:flex', legacyPage ? 'border-white/10 text-cream-200/60' : 'text-charcoal-600')}>
         <p>Arlington Lakes · A better Monday.</p>
@@ -70,7 +96,7 @@ export default function Layout() {
       </footer>
       <nav aria-label="Mobile navigation" className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-cream-100/95 px-2 pt-2 backdrop-blur-lg lg:hidden">
         <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
-          {navigation.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold transition-colors sm:text-xs', isActive ? 'bg-forest-900/[0.08] text-forest-950' : 'text-charcoal-600 hover:bg-cream-200')}><Icon className="size-[20px]" strokeWidth={1.8} aria-hidden="true" />{label}</NavLink>)}
+          {navigation.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors', isActive ? 'bg-forest-900/[0.08] text-forest-950' : 'text-charcoal-600 hover:bg-cream-200')}><Icon className="size-[20px]" strokeWidth={1.8} aria-hidden="true" />{label}</NavLink>)}
         </div>
       </nav>
     </div>

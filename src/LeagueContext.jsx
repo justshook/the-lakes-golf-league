@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, isDemoMode } from './supabaseClient';
 import { usePlayerSession } from './contexts/PlayerSessionContext';
+import { demoCards, demoScoresFromCards } from './demo/scorecards';
 import { demoPlayers, demoWeeks, demoGames, demoScores, demoLedger } from './demo/league';
 import { generateWeekSchedule, validateTeeSheet } from './lib/scheduler';
 import { recordLedgerEntry as persistLedgerEntry, ledgerEntryFromRow } from './services/ledger-service';
@@ -13,7 +14,7 @@ import { calc9HoleHandicap, calcTeamHandicap, generateSeasonWeeks, teeTimes, cou
 const LeagueContext = createContext(null);
 const same = (a, b) => String(a) === String(b);
 const blank = () => ({ players: [], weeks: [], weeklyGames: [], playerScores: [], attendanceRows: [], ledgerEntries: [], giantSkins: courseHoles.map(h => ({ ...h, lowScore: null, players: [] })) });
-const demo = () => ({ ...blank(), players: structuredClone(demoPlayers), weeks: structuredClone(demoWeeks), weeklyGames: structuredClone(demoGames), playerScores: structuredClone(demoScores), ledgerEntries: structuredClone(demoLedger) });
+const demo = () => ({ ...blank(), players: structuredClone(demoPlayers), weeks: structuredClone(demoWeeks), weeklyGames: structuredClone(demoGames), playerScores: [...structuredClone(demoScores), ...demoScoresFromCards(demoCards())], ledgerEntries: structuredClone(demoLedger) });
 const supported = (game, week) => week.nineHoles === 'front' && ['individual', 'scramble'].includes(game?.scoringMode) && (!game.teamType || game.handicapFormat === 'scramble');
 const gameFromRow = row => ({ weekId: row.week_id, gameName: row.game_name, gameDescription: row.game_description, teamType: row.team_type, handicapFormat: row.handicap_format, sideGame: row.side_game, sideGameDescription: row.side_game_description, manualNetEntry: row.manual_net_entry, noHandicap: row.no_handicap });
 
@@ -29,6 +30,10 @@ export function LeagueProvider({ children }) {
   const [isLoading, setLoading] = useState(Boolean(supabase));
   const [dataError, setDataError] = useState(null);
   const [ledgerError, setLedgerError] = useState(null);
+  const recordDemoScores = (scores) => setState(current => ({
+    ...current,
+    playerScores: [...current.playerScores.filter(row => !scores.some(score => same(row.week_id, score.week_id) && same(row.player_id, score.player_id))), ...scores],
+  }));
   const [selectedWeek, setSelectedWeek] = useState(isDemoMode ? demoWeeks[2].id : null);
   const [playerFilter, setPlayerFilter] = useState('all');
   const [leaderboardView, setLeaderboardView] = useState('season');
@@ -36,10 +41,10 @@ export function LeagueProvider({ children }) {
   const identity = useRef(session.user?.id);
   identity.current = session.user?.id;
 
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async ({ background = false } = {}) => {
     if (!supabase) return;
     const request = ++generation.current;
-    setLoading(true);
+    if (!background) setLoading(true);
     const tables = ['league_public_players', 'tee_sheets', 'player_money', 'player_scores', 'weekly_games', 'giant_skins', 'league_rounds'];
     if (session.isAdmin) tables.push('league_attendance', 'league_player_preferences');
     if (session.user && (session.playerId != null || session.isAdmin)) tables.push('league_ledger_entries');
@@ -90,7 +95,10 @@ export function LeagueProvider({ children }) {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
       setSelectedWeek(current => next.weeks.some(w => same(w.id, current)) ? current : next.weeks.find(w => w.date >= today)?.id ?? next.weeks.at(-1)?.id ?? null);
     } catch (error) {
-      if (generation.current === request) { setState(blank()); setDataError(readableServiceError(error)); }
+      if (generation.current === request) {
+        if (!background) setState(blank());
+        setDataError(readableServiceError(error));
+      }
     } finally { if (generation.current === request) setLoading(false); }
   }, [session.user?.id, session.playerId, session.isAdmin]);
 
@@ -207,6 +215,7 @@ export function LeagueProvider({ children }) {
   return <LeagueContext.Provider value={{ ...state, attendanceRows, isLoading, dataError, selectedWeek, setSelectedWeek, playerFilter, setPlayerFilter, leaderboardView, setLeaderboardView, refreshData, generateDraft, publishDraft, createRound, cancelRound, submitScore, recordLedgerEntry, ledgerError,
     ledgerTrackingComplete: isDemoMode, getPlayerById, getGameForWeek, getTeamTypeForWeek: id => getGameForWeek(id)?.teamType || null, getTeammatesForWeek, getPayoutLabel, formatDate, formatShortDate,
     filteredPlayers: state.players.filter(p => playerFilter === 'all' || p.type === playerFilter), sortedByMoney: [...state.players].sort((a,b) => b.totalMoney - a.totalMoney), getPlayerFlight: id => flightAssignments[id] || null,
+    recordDemoScores,
     championshipStandings: calculateChampionshipStandings(championshipPlayers, state.playerScores, flightAssignments),
     getWeekPayouts: () => [], payoutEntryKey: payout => payout.key || payout.category,
     getWeeklyMoneyTotal: weekId => state.players.reduce((sum,p) => sum + Object.values(p.weeklyMoney?.[weekId] || {}).reduce((a,b) => a + Number(b), 0), 0),

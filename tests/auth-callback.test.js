@@ -15,6 +15,9 @@ function fixture({ user = verified, error = null, session = { access_token: 'tes
 test('auth callback captures both modern and legacy URL credentials without following arbitrary destinations', () => {
   for (const value of ['https://evil.example', '//evil.example', '/admin', '/profile?next=https://evil.example']) assert.equal(safeAuthDestination(value), '/');
   assert.equal(safeAuthDestination('/profile'), '/profile');
+  assert.equal(safeAuthDestination('/round/20270607'), '/round/20270607');
+  assert.equal(safeAuthDestination('/results?week=20270607'), '/results?week=20270607');
+  assert.equal(safeAuthDestination('/money#access_token=test'), '/');
   assert.equal(hasAuthCallbackParameters('', '#access_token=test'), true);
   assert.equal(hasAuthCallbackParameters('?code=test', ''), true);
   assert.equal(hasAuthCallbackParameters('?year=2026', ''), false);

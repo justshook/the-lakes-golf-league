@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LoaderCircle, Mail } from 'lucide-react';
+import { rememberAuthDestination, safeAuthDestination } from '../lib/auth-callback';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -11,7 +12,9 @@ export default function SignInPage() {
     user, loading, configured, googleEnabled, passwordRecovery, signInWithGoogle,
     signInWithPassword, requestPasswordSetup, requestPasswordReset, error: sessionError,
   } = usePlayerSession();
-  const [mode, setMode] = useState('signin');
+  const [params] = useSearchParams();
+  const next = safeAuthDestination(params.get('next'));
+  const [mode, setMode] = useState(() => ['setup', 'reset'].includes(params.get('mode')) ? params.get('mode') : 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,7 +22,7 @@ export default function SignInPage() {
   const [sent, setSent] = useState(null);
   const [sentDemo, setSentDemo] = useState(false);
   const [error, setError] = useState('');
-  if (user) return <Navigate to={passwordRecovery ? "/account/password" : "/"} replace />;
+  if (user) return <Navigate to={passwordRecovery ? '/account/password?' + new URLSearchParams({ next }) : next} replace />;
 
   const isCreating = mode === 'setup';
   const isResetting = mode === 'reset';
@@ -35,8 +38,10 @@ export default function SignInPage() {
     setPending('email');
     try {
       if (isResetting) {
+        rememberAuthDestination('password', next);
         const result = await requestPasswordReset(email.trim()); setSentDemo(result?.demo === true); setSent('reset');
       } else if (isCreating) {
+        rememberAuthDestination('password', next);
         const result = await requestPasswordSetup(email.trim()); setSentDemo(result?.demo === true); setSent('setup'); setPassword('');
       } else {
         await signInWithPassword(email.trim(), password);
@@ -47,7 +52,7 @@ export default function SignInPage() {
   async function googleSignIn() {
     if (pending) return;
     setPending('google'); setError('');
-    try { await signInWithGoogle(); }
+    try { rememberAuthDestination('google', next); await signInWithGoogle(); }
     catch (cause) { setError(cause.message || 'Google sign-in isn’t available right now. Try your email and password.'); }
     finally { setPending(null); }
   }

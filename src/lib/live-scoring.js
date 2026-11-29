@@ -4,8 +4,16 @@ export const chicagoToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA
 export const entryKey = participant => participant.team_id ? `team:${participant.team_id}` : `player:${participant.player_id}`;
 export const formatToPar = value => value == null ? '—' : value === 0 ? 'E' : value > 0 ? `+${value}` : String(value);
 
-// Monday–Sunday is the league week. Outside the season, show the next
-// published round, or the most recent recorded week when there isn't one.
+export const maxHoleScore = hole => hole.par + 4;
+
+export function scoreEntryStatus(week, { demo = false, today = chicagoToday() } = {}) {
+  if (!week) return 'missing';
+  if (week.weatherCancelled || week.status === 'cancelled') return 'cancelled';
+  if (week.status === 'finalized') return 'final';
+  if (week.status !== 'published' || (!demo && week.date > today)) return 'upcoming';
+  if (!week.isScoringSupported || week.scoreSubmissionEnabled === false) return 'closed';
+  return 'live';
+}
 export function currentResultsWeek(weeks, today = chicagoToday()) {
   const date = new Date(`${today}T12:00:00Z`);
   const monday = new Date(date);
@@ -13,7 +21,9 @@ export function currentResultsWeek(weeks, today = chicagoToday()) {
   const sunday = new Date(monday); sunday.setUTCDate(monday.getUTCDate() + 6);
   const start = monday.toISOString().slice(0, 10), end = sunday.toISOString().slice(0, 10);
   const eligible = weeks.filter(w => !w.weatherCancelled && ['published', 'finalized'].includes(w.status)).sort((a, b) => a.date.localeCompare(b.date));
-  return eligible.find(w => w.date >= start && w.date <= end) || eligible.find(w => w.date > today) || eligible.at(-1) || null;
+  return eligible.findLast(w => w.date >= start && w.date <= end && w.date <= today && w.status === 'published' && w.scoreSubmissionEnabled !== false)
+    || eligible.findLast(w => w.status === 'finalized')
+    || eligible.findLast(w => w.date <= today) || eligible.find(w => w.date > today) || null;
 }
 
 // Use the frozen playing handicap directly, including team and plus handicaps.
@@ -36,23 +46,48 @@ export function summarizeCard(card) {
   return { gross: thru ? gross : null, net: thru ? net : null, toPar: thru ? net - par : null, thru, strokes, complete: thru === card.holes.length };
 }
 
-export function weeklyLeaderboard({ week, players, participants = [], cards = [], scores = [] }) {
+export function weeklyLeaderboard({ week, players, participants = [], cards = [], scores = [], teams = [] }) {
   if (!week) return [];
   const sameWeek = row => String(row.week_id) === String(week.id);
-  const official = scores.filter(sameWeek), frozen = participants.filter(sameWeek), live = cards.filter(sameWeek);
-  const ids = new Set([...frozen.map(p => String(p.player_id)), ...official.map(s => String(s.player_id)), ...live.flatMap(c => c.member_ids.map(String))]);
-  const rows = [...ids].map(id => {
-    const player = players.find(p => String(p.id) === id);
-    const score = official.find(s => String(s.player_id) === id);
-    const card = live.find(c => c.member_ids.some(member => String(member) === id));
-    const participant = frozen.find(p => String(p.player_id) === id);
-    const totalPar = courseHoles.slice(week.nineHoles === 'back' ? 9 : 0, week.nineHoles === 'back' ? 18 : 9).reduce((sum, h) => sum + h.par, 0);
+  const names = new Map(players.map(player => [String(player.id), player.name]));
+  const official = new Map(scores.filter(sameWeek).map(score => [String(score.player_id), score]));
+  const frozen = new Map(participants.filter(sameWeek).map(participant => [String(participant.player_id), participant]));
+  const live = new Map(cards.filter(sameWeek).flatMap(card => card.member_ids.map(id => [String(id), card])));
+  const teamByPlayer = new Map(teams.flatMap(team => team.memberIds.map(id => [String(id), team])));
+  const ids = new Set([...frozen.keys(), ...official.keys(), ...live.keys()]);
+  const entries = new Map();
+
+  for (const id of ids) {
+    const score = official.get(id);
+    const card = live.get(id);
+    const team = teamByPlayer.get(id);
+    const teamId = card?.team_id ?? frozen.get(id)?.team_id ?? (score?.is_team_score ? team?.teamId : null);
+    const key = teamId ? 'team:' + teamId : 'player:' + id;
+    const entry = entries.get(key) ?? { key, ids: new Set(), scores: [], card, isTeam: Boolean(teamId || score?.is_team_score) };
+    entry.ids.add(id);
+    if (teamId && team?.teamId === teamId) team.memberIds.forEach(member => entry.ids.add(String(member)));
+    if (score) entry.scores.push(score);
+    if (card) entry.card = card;
+    entries.set(key, entry);
+  }
+
+  const start = week.nineHoles === 'back' ? 9 : 0;
+  const totalPar = courseHoles.slice(start, start + 9).reduce((sum, hole) => sum + hole.par, 0);
+  const rows = [...entries.values()].map(entry => {
+    const { key, card, isTeam } = entry;
+    const playerIds = [...entry.ids];
+    const name = playerIds.map(id => names.get(id) || 'League player').join(' & ');
+    const [score] = entry.scores;
+    const mismatch = entry.scores.some(other => score.gross_score !== other.gross_score || score.net_score !== other.net_score);
     const summary = card ? summarizeCard(card) : {};
-    return { playerId: id, name: player?.name || 'League player', card, team: Boolean(participant?.team_id || score?.is_team_score || card?.team_id),
-      gross: score?.gross_score ?? summary.gross ?? null, net: score?.net_score ?? summary.net ?? null,
-      toPar: score?.net_score != null ? score.net_score - totalPar : summary.toPar ?? null,
+    return {
+      key, playerId: playerIds[0], playerIds, name, card, team: isTeam,
+      gross: mismatch ? null : score?.gross_score ?? summary.gross ?? null,
+      net: mismatch ? null : score?.net_score ?? summary.net ?? null,
+      toPar: mismatch ? null : score?.net_score != null ? score.net_score - totalPar : summary.toPar ?? null,
       thru: score ? 9 : summary.thru || 0,
-      status: score || card?.submitted_at ? 'Submitted' : summary.complete ? 'Awaiting submission' : card ? 'In progress' : 'Not started' };
+      status: mismatch ? 'Needs commissioner review' : score || card?.submitted_at ? 'Submitted' : summary.complete ? 'Awaiting submission' : card ? 'In progress' : 'Not started',
+    };
   }).sort((a, b) => (a.toPar ?? Infinity) - (b.toPar ?? Infinity) || b.thru - a.thru || a.name.localeCompare(b.name));
   let lastScore, rank;
   return rows.map((row, i) => {
