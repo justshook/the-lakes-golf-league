@@ -4,7 +4,7 @@ import { PlayerSessionProvider, usePlayerSession } from './contexts/PlayerSessio
 import { LeagueProvider } from './LeagueContext';
 import Layout from './components/Layout';
 import AuthCallbackPage from './pages/AuthCallbackPage';
-import { hasAuthCallbackParameters } from './lib/auth-callback';
+import { hasAuthCallbackParameters, safeAuthDestination } from './lib/auth-callback';
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
 const MyProfilePage = lazy(() => import('./pages/MyProfilePage'));
 const MyWeekPage = lazy(() => import('./pages/MyWeekPage'));
@@ -31,10 +31,10 @@ function AuthRoutes() {
   const { user, setupRequired } = usePlayerSession();
   // Handles legacy redirects to /, /my-week or /auth/confirm without dropping tokens.
   if (hasAuthCallbackParameters(location.search, location.hash) || ['/auth/callback', '/auth/confirm'].includes(location.pathname)) return <AuthCallbackPage />;
-  if (user && setupRequired && !['/account/password', '/account/setup'].includes(location.pathname)) return <Navigate to="/account/password" replace />;
+  if (user && setupRequired && !['/account/password', '/account/setup'].includes(location.pathname)) return <Navigate to={'/account/password?' + new URLSearchParams({ next: safeAuthDestination(location.pathname === '/login' ? new URLSearchParams(location.search).get('next') : location.pathname + location.search + location.hash) })} replace />;
   return <LeagueProvider><Routes><Route element={<Layout />}>
     <Route index element={<MyWeekPage />} />
-    <Route path="my-week" element={<MyWeekPage />} />
+    <Route path="my-week" element={<Navigate to={`/${location.search}${location.hash}`} replace />} />
     <Route path="schedule" element={<MySchedulePage />} />
     <Route path="results" element={<WeeklyResultsPage />} />
     <Route path="results/history" element={<MyResultsPage />} />

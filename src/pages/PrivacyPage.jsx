@@ -9,6 +9,8 @@ export default function PrivacyPage() {
     <header className="space-y-3">
       <p className="page-eyebrow">The Lakes Golf League</p>
       <h1 className="page-heading">Privacy policy</h1>
+      <p className="mt-2 text-sm">League schedules and sporting profiles are public. Account contact information and payment details are private.</p>
+      <a href="mailto:justshook@gmail.com" className="inline-flex min-h-11 items-center text-sm underline">Contact the commissioner</a>
       <p className="text-sm leading-6 text-charcoal-600">Updated November 1, 2026. This page explains how the Lakes League app uses information to run the league, connect player accounts, and record payments.</p>
     </header>
     <Card className="content-card">
@@ -36,7 +38,7 @@ export default function PrivacyPage() {
       </CardContent>
     </Card>
     <Card className="content-card">
-      <CardHeader className="pb-2"><h2 className="text-lg font-semibold">Services, retention, and questions</h2></CardHeader>
+      <CardHeader className="pb-2"><h2 id="commissioner-contact" className="text-lg font-semibold">Services, retention, and questions</h2></CardHeader>
       <CardContent className="space-y-4 pt-3 text-sm leading-7 text-charcoal-600">
         <p>The app uses Vercel for hosting, Supabase for accounts and league data, Google when you choose Google sign-in, and Stripe for online payment processing. Those services process the information needed to provide their functions.</p>
         <p>League records are retained for league operations, payment reconciliation, and playing history. To request a contact correction, discuss your records, or get help with an account, contact the commissioner. Requests are reviewed individually, including any need to preserve historical or payment records.</p>

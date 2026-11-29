@@ -28,3 +28,13 @@ test('current league week stays on Monday’s round through Sunday, in Chicago',
  assert.equal(currentResultsWeek(weeks, '2026-12-01').id,'2026-11-09');
  assert.equal(chicagoToday(new Date('2026-11-02T02:00:00Z')), '2026-11-01');
 });
+
+test('a shared card ranks once and retains all team members', () => {
+ const shared = { ...card([4,null,null,null,null,null,null,null,null]), team_id:'pair', member_ids:[1,2] };
+ const rows = weeklyLeaderboard({
+  week:{id:1,nineHoles:'front'},
+  players:[{id:1,name:'Alex'},{id:2,name:'Sam'}],
+  cards:[shared],
+ });
+ assert.deepEqual(rows.map(row => [row.name, row.rank, row.playerIds]), [['Alex & Sam','1',['1','2']]]);
+});

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole } from 'lucide-react';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
+import { safeAuthDestination } from '../lib/auth-callback';
 import { MIN_PASSWORD_LENGTH } from '../lib/player-service';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -10,6 +11,8 @@ import { Input } from '../components/ui/input';
 export default function SetPasswordPage() {
   const { user, loading, authLoading, configured, setupRequired, updatePassword } = usePlayerSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = params.has('next') ? safeAuthDestination(params.get('next')) : setupRequired ? '/' : '/profile';
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -24,7 +27,7 @@ export default function SetPasswordPage() {
     if (password !== confirmation) { setError('Your passwords don’t match. Please check both fields.'); return; }
     if (password.length < MIN_PASSWORD_LENGTH) { setError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`); return; }
     setPending(true);
-    try { await updatePassword(password); setPassword(''); setConfirmation(''); navigate('/', { replace: true, state: { passwordUpdated: true } }); }
+    try { await updatePassword(password); setPassword(''); setConfirmation(''); navigate(next, { replace: true, state: { passwordUpdated: true } }); }
     catch (cause) { setError(cause.message || 'We couldn’t update your password. Please try again.'); }
     finally { setPending(false); }
   }

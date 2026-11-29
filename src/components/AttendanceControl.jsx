@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, CalendarX2, LoaderCircle, LockKeyhole } from 'lucide-react';
 import { attendanceIsOpen } from '../lib/player-service';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
@@ -6,7 +7,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 
-export default function AttendanceControl({ week, compact = false }) {
+export default function AttendanceControl({ week, assigned = false, onSaved }) {
   const { attendance = {}, rounds = {}, saveAttendance, configured, isDemo } = usePlayerSession();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -24,13 +25,15 @@ export default function AttendanceControl({ week, compact = false }) {
     setPending(true); setError(''); setSuccess('');
     try {
       await saveAttendance({ weekId: week.id, status: isOut ? 'in' : 'out' });
-      setSuccess(isOut ? 'You’re back in. Your tee time will appear when your place is confirmed.' : 'Your absence is saved. Your commissioner will update the tee sheet.');
+      const message = isOut ? 'You’re back in. Your tee time will appear when your place is confirmed.' : 'Your absence is saved. Your commissioner will update the tee sheet.';
+      setSuccess(message);
+      onSaved?.(message);
       setOpen(false);
     } catch (e) { setError(e.message || 'Your attendance wasn’t saved. Please try again.'); } finally { setPending(false); }
   }
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-1.5"><Badge variant="secondary" className={isOut ? 'border-0 bg-cream-200 text-charcoal-600' : 'border-0 bg-forest-900/[0.08] text-forest-900'}>{isOut ? <CalendarX2 className="mr-1.5 size-3" /> : <Check className="mr-1.5 size-3" />}{week.weatherCancelled ? 'Round cancelled' : isOut ? 'Not playing' : 'Playing this week'}</Badge>{!compact && <p className="text-xs text-charcoal-600">{locked ? (cutoff ? 'Attendance is locked. Contact your commissioner for changes.' : 'Attendance opens when the round is ready.') : `Changes close ${cutoffText}`}</p>}</div>
+      <div className="space-y-1.5"><Badge variant="secondary" className={isOut ? 'border-0 bg-cream-200 text-charcoal-600' : 'border-0 bg-forest-900/[0.08] text-forest-900'}>{isOut ? <CalendarX2 className="mr-1.5 size-3" /> : <Check className="mr-1.5 size-3" />}{week.weatherCancelled ? 'Round cancelled' : isOut ? 'Not playing' : assigned ? 'Assigned to play' : record?.status === 'in' ? 'Available · awaiting assignment' : 'Expected to play'}</Badge><p className="text-xs text-charcoal-600">{locked ? (cutoff ? <>Cutoff was {cutoffText}. <Link className="underline" to="/privacy#commissioner-contact">Contact the commissioner</Link> for changes.</> : 'Attendance opens when the round is ready.') : `Changes close ${cutoffText}`}</p></div>
       <Button variant="outline" size="sm" disabled={locked || pending} onClick={() => { setError(''); setOpen(true); }} className="shrink-0 text-xs">{locked ? <><LockKeyhole className="size-3" />Locked</> : isOut ? 'I can play' : 'Can’t make it'}</Button>
     </div>
     {success && <p role="status" className="text-xs leading-5 text-forest-900">{success}</p>}

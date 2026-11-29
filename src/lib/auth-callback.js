@@ -1,10 +1,38 @@
 // Only application-owned destinations may be followed after authentication.
-const DESTINATIONS = new Set(['/', '/profile', '/schedule', '/results', '/money', '/account/password']);
+const DESTINATIONS = new Set(['/', '/profile', '/schedule', '/results', '/results/history', '/money', '/account/password', '/league', '/leaderboard', '/my-week']);
 const EMAIL_TYPES = new Set(['email', 'signup', 'magiclink', 'invite', 'recovery']);
 const CALLBACK_KEYS = ['code', 'token_hash', 'access_token', 'refresh_token', 'error', 'error_code', 'error_description'];
 
 export function safeAuthDestination(value) {
-  return DESTINATIONS.has(value) ? value : '/';
+  if (typeof value !== 'string' || !value.startsWith('/') || /[\\\s]/.test(value)) return '/';
+  const origin = 'https://league.invalid';
+  let url;
+  try { url = new URL(value, origin); } catch { return '/'; }
+  const allowed = DESTINATIONS.has(url.pathname) || /^\/round\/[a-z0-9_-]+$/i.test(url.pathname);
+  if (url.origin !== origin || !allowed || url.searchParams.has('next') || url.searchParams.has('returnTo') || hasAuthCallbackParameters(url.search, url.hash)) return '/';
+  return url.pathname + url.search + url.hash;
+}
+
+// Keep the provider redirect URL fixed to the allowlisted callback. The pending
+// destination can also be read by a new tab when the email opens in this browser.
+const AUTH_DESTINATION_KEY = 'lakes:auth:return:v1:';
+const AUTH_DESTINATION_TTL = 60 * 60 * 1000;
+
+export function rememberAuthDestination(mode, destination) {
+  try {
+    localStorage.setItem(AUTH_DESTINATION_KEY + mode, JSON.stringify({
+      destination: safeAuthDestination(destination), expires: Date.now() + AUTH_DESTINATION_TTL,
+    }));
+  } catch { /* Signing in can continue when browser storage is unavailable. */ }
+}
+
+export function pendingAuthDestination(mode, { clear = false } = {}) {
+  try {
+    const key = AUTH_DESTINATION_KEY + mode;
+    const item = JSON.parse(localStorage.getItem(key));
+    if (clear || item?.expires <= Date.now()) localStorage.removeItem(key);
+    return item?.expires > Date.now() ? safeAuthDestination(item.destination) : '/';
+  } catch { return '/'; }
 }
 
 export function hasAuthCallbackParameters(search = '', hash = '') {
@@ -26,6 +54,7 @@ export function readAuthCallback(href) {
     accessToken: fragment.get('access_token'), refreshToken: fragment.get('refresh_token'),
     providerError: get('error_code') || get('error'), type,
     next: needsPasswordSetup ? '/account/password' : next, needsPasswordSetup,
+    ...(query.has('returnTo') || needsPasswordSetup && next !== '/' && next !== '/account/password' ? { returnTo: safeAuthDestination(query.get('returnTo') ?? next) } : {}),
   };
 }
 
@@ -70,5 +99,5 @@ export async function completeAuthCallback(client, href) {
   // confirmed_at also covers phone verification. Roster ownership is based on
   // verified email, matching the database claim and password-update checks.
   if (!user?.email_confirmed_at) fail('email_not_confirmed');
-  return { user, next: input.next, needsPasswordSetup: input.needsPasswordSetup };
+  return { user, next: input.next, needsPasswordSetup: input.needsPasswordSetup, ...(input.returnTo ? { returnTo: input.returnTo } : {}) };
 }

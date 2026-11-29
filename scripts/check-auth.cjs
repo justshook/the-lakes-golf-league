@@ -20,6 +20,11 @@ const fragment = `#access_token=${accessToken}&refresh_token=mock-refresh-token&
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const errors=[],requests=[]; let missingSchema=false, claimed=false;
   page.on('pageerror',e=>errors.push(e.message));
+  let paymentChecks = 0;
+  await page.route(origin + '/api/payments', route => route.fulfill({ status: 200, json: {
+    enabled: true, mode: 'test', dues_status: ++paymentChecks === 1 ? 'pending' : 'paid', orders: [],
+  } }));
+
   await page.route(api+'/**',async route=>{
    const req=route.request(),url=new URL(req.url()),path=url.pathname;
    let body;try{body=req.postDataJSON();}catch{}
@@ -43,21 +48,46 @@ const fragment = `#access_token=${accessToken}&refresh_token=mock-refresh-token&
   await fresh();
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});await noOverflow();}
   await page.setViewportSize({width:390,height:844});fs.mkdirSync('docs/review/screenshots',{recursive:true});
-  await page.screenshot({path:'docs/review/screenshots/sign-in-mobile.png',fullPage:true});
+  if (process.env.UPDATE_SCREENSHOTS) await page.screenshot({path:'docs/review/screenshots/sign-in-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'First time here? Set up login',exact:true}).click();
   await page.getByLabel('Your league email',{exact:true}).fill(user.email);await page.getByRole('button',{name:'Email me a setup link',exact:true}).click();await page.getByRole('heading',{name:'Check your inbox',exact:true}).waitFor();
   const otp=requests.findLast(r=>r.path==='/auth/v1/otp');assert.equal(otp.body.create_user,true);assert.equal(new URL(otp.query.get('redirect_to')).pathname,'/auth/callback');assert.equal(new URL(otp.query.get('redirect_to')).searchParams.get('next'),'/account/password');console.log('OK first-time email setup request');
   await page.goto(origin+'/auth/callback?next=%2Faccount%2Fpassword'+fragment);await page.getByLabel('New password',{exact:true}).waitFor();assert.equal(new URL(page.url()).hash,'');
   await page.goto(origin+'/profile');await page.getByLabel('New password',{exact:true}).waitFor();assert.equal(new URL(page.url()).pathname,'/account/password');
   await page.reload();await page.getByLabel('New password',{exact:true}).waitFor();console.log('OK verified setup callback + refresh/navigation guard');
-  await page.getByLabel('New password',{exact:true}).fill('test correct horse battery');await page.getByLabel('Confirm new password',{exact:true}).fill('test correct horse battery');await page.getByRole('button',{name:'Save password',exact:true}).click();await page.waitForURL(origin+'/');
+  await page.getByLabel('New password',{exact:true}).fill('test correct horse battery');await page.getByLabel('Confirm new password',{exact:true}).fill('test correct horse battery');await page.getByRole('button',{name:'Save password',exact:true}).click();await page.waitForURL(origin+'/profile');
+  await page.getByRole('status').filter({hasText:'Password saved.'}).waitFor();
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('lakes:auth:pending-password-user')),null);
   await page.goto(origin+'/profile');await page.getByRole('heading',{name:'My profile',exact:true}).waitFor();await page.getByText('14.2',{exact:true}).waitFor();await page.getByRole('heading',{name:'2026 season',exact:true}).waitFor();await noOverflow();
-  await page.screenshot({path:'docs/review/screenshots/profile-mobile.png',fullPage:true});console.log('OK password save + linked player handicap/history');
+  if (process.env.UPDATE_SCREENSHOTS) await page.screenshot({path:'docs/review/screenshots/profile-mobile.png',fullPage:true});console.log('OK password save + linked player handicap/history');
   await page.goto(origin+'/results?year=2025');await page.getByText(/No.*(result|round|score)/i).first().waitFor();assert.equal((await page.locator('main').innerText()).includes('Week 1'),false);console.log('OK unavailable earlier year does not show another season');
   await fresh();await page.getByRole('button',{name:'Forgot password?',exact:true}).click();await page.getByLabel('Your league email',{exact:true}).fill(user.email);await page.getByRole('button',{name:'Send password-reset link',exact:true}).click();await page.getByRole('heading',{name:'Check your inbox',exact:true}).waitFor();assert.equal(new URL(requests.findLast(r=>r.path==='/auth/v1/recover').query.get('redirect_to')).pathname,'/auth/callback');console.log('OK password reset request');
   await fresh();await page.getByLabel('Your league email',{exact:true}).fill(user.email);await page.getByLabel('Password',{exact:true}).fill('incorrect-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('alert').filter({hasText:'Invalid login credentials'}).waitFor();console.log('OK failed password remains signed out');
   const loginStart=requests.length;await page.getByLabel('Password',{exact:true}).fill('test correct horse battery');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL(origin+'/');await page.getByRole('button',{name:'Open account for Taylor Test'}).waitFor();await page.waitForTimeout(150);const ledgerReads=requests.slice(loginStart).filter(r=>r.path==='/rest/v1/league_ledger_entries');assert.ok(ledgerReads.length);assert.ok(ledgerReads.every(r=>r.claimed));console.log('OK email/password sign-in + ledger read after roster claim');
+  await page.goto(origin+'/money?checkout=returned');
+  await page.getByRole('status').filter({hasText:'Checking your payment with Stripe'}).waitFor();
+  await page.getByRole('status').filter({hasText:'Payment confirmed'}).waitFor();
+  assert.equal(paymentChecks, 2);
+  console.log('OK checkout return settles automatically from pending to verified');
+  await fresh();await page.goto(origin+'/results?week=1');
+  await page.getByRole('link',{name:'Sign in to your league'}).click();
+  assert.equal(new URL(page.url()).searchParams.get('next'),'/results?week=1');
+  await page.getByLabel('Your league email',{exact:true}).fill(user.email);
+  await page.getByLabel('Password',{exact:true}).fill('test correct horse battery');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.waitForURL(origin+'/results?week=1');
+  console.log('OK protected round results URL restored after sign-in');
+  await fresh();await page.goto(origin+'/login?mode=setup&next=%2Fresults%3Fweek%3D1');
+  await page.getByLabel('Your league email',{exact:true}).fill(user.email);
+  await page.getByRole('button',{name:'Email me a setup link',exact:true}).click();
+  await page.getByRole('heading',{name:'Check your inbox',exact:true}).waitFor();
+  const callback = new URL(requests.findLast(r=>r.path==='/auth/v1/otp').query.get('redirect_to'));
+  assert.equal(callback.search, '?next=%2Faccount%2Fpassword');
+  await page.goto(callback.href+fragment);
+  await page.getByLabel('New password',{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('next'),'/results?week=1');
+  console.log('OK fixed email callback preserves the original result URL in the same browser');
+
   await fresh();await page.goto(origin+'/auth/confirm?token_hash=one-use&type=recovery');await page.getByLabel('New password',{exact:true}).waitFor();assert.equal(requests.filter(r=>r.path==='/auth/v1/verify').length,1);console.log('OK custom email callback exchanges one-use token once under StrictMode');
   await fresh();await page.goto(origin+'/my-week'+fragment);await page.waitForURL(origin+'/');await page.getByRole('button',{name:'Open account for Taylor Test'}).waitFor();console.log('OK old /my-week link completes sign-in');
   await fresh();missingSchema=true;await page.goto(origin+'/auth/callback?next=%2Faccount%2Fpassword'+fragment);await page.getByLabel('New password',{exact:true}).waitFor();await page.getByLabel('New password',{exact:true}).fill('test correct horse battery');await page.getByLabel('Confirm new password',{exact:true}).fill('test correct horse battery');await page.getByRole('button',{name:'Save password',exact:true}).click();await page.getByText('Player accounts are awaiting database setup. Please contact the commissioner.',{exact:true}).waitFor();await page.getByText('Signed in as '+user.email,{exact:true}).waitFor();console.log('OK database setup failure retains verified account/password update');

@@ -48,3 +48,18 @@
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+.dark-focus { --ring: 40 65% 82%; }
+.dark-focus :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+
+@media (max-width: 639px) and (max-height: 740px) {
+  .score-save-action {
+    position: fixed;
+    z-index: 30;
+    inset-inline: 1rem;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    width: auto;
+    box-shadow: 0 2px 10px rgb(30 51 32 / 18%);
+  }
+  .score-save-action:disabled { opacity: 1; background-color: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }
+}

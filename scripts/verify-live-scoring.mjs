@@ -169,6 +169,7 @@ await assert.rejects(()=>record(ledgerEntry('anon-write','award',10000)),/permis
 await db.exec('reset role;');
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261019025446_harden_league_object_privileges.sql', import.meta.url), 'utf8'));
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261101205048_live_scorecards.sql', import.meta.url), 'utf8'));
+await db.exec(await fs.readFile(new URL('../supabase/migrations/20261129180500_enforce_hole_score_cap.sql', import.meta.url), 'utf8'));
 await db.exec(`insert into public.league_rounds(week_id,date,attendance_deadline,status,rule_snapshot) values
  ('801',current_date-1,now()-interval '2 day','published','{"scoringMode":"individual","nineHoles":"front"}'),
  ('802',current_date-1,now()-interval '2 day','published','{"scoringMode":"scramble","nineHoles":"front"}'),
@@ -189,6 +190,9 @@ assert.deepEqual(await rpc('801','start'),liveCard); pass();
 await assert.rejects(() => rpc('801','submit',null,null,0), /Complete all/); pass();
 await assert.rejects(() => rpc('801','save',0,4,0), /valid hole/); pass();
 await assert.rejects(() => rpc('801','save',1,21,0), /1 to 20/); pass();
+await assert.rejects(() => rpc('801','save',1,9,0), /maximum gross score of 8/); pass();
+const atCap = await rpc('801','save',1,8,0);
+assert.equal(atCap.gross_scores[0],8); pass();
 await denied("update public.league_scorecards set gross_scores=array[1,1,1,1,1,1,1,1,1]", /permission denied/);
 await denied("delete from public.league_scorecards", /permission denied/);
 await denied("select public.submit_league_score('801',34,'{}','{}')", /live scorecard/);
@@ -197,7 +201,7 @@ await denied("delete from public.league_round_participants where week_id='801'",
 await denied("update public.league_rounds set status='cancelled' where week_id='801'", /locked/);
 await denied("update public.league_rounds set rule_snapshot='{}' where week_id='801'", /locked/);
 await asUser('00000000-0000-0000-0000-000000000001');
-liveCard=await rpc('801','save',1,3,0);
+liveCard=await rpc('801','save',1,3,atCap.revision);
 await assert.rejects(() => rpc('801','save',2,5,0), /changed on another device/); pass();
 for (const [i,score] of [3,5,3,4,3,4,4,3,4].entries()) liveCard=await rpc('801','save',i+1,score,liveCard.revision);
 const officialBefore=(await db.query("select count(*)::int n from public.player_scores where week_id=801")).rows[0].n;
@@ -212,6 +216,7 @@ await asUser('00000000-0000-0000-0000-000000000002');
 const other=await rpc('801','start'); assert.deepEqual(other.member_ids,[2]); pass();
 assert.equal((await db.query("select count(*)::int n from public.player_scores where week_id=801")).rows[0].n,1); pass();
 let shared=await rpc('802','start'); assert.deepEqual(shared.member_ids,[1,2]); pass();
+await assert.rejects(() => rpc('802','save',3,8,shared.revision), /maximum gross score of 7/); pass();
 await asUser('00000000-0000-0000-0000-000000000001');
 assert.equal((await rpc('802','start')).entry_key,shared.entry_key); pass();
 for (let i=1;i<=9;i++) shared=await rpc('802','save',i,4,shared.revision);
