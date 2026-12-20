@@ -154,10 +154,14 @@ function scheduleCost(teeSheet, history, game) {
   return cost;
 }
 
+function incompleteCount(count, game) {
+  if (game?.allowThree && count === 3) return 0;
+  return count % getTeamSize(game);
+}
+
 function teamCompletion(teeSheet, game) {
-  const size = getTeamSize(game);
   return teeSheet.reduce((result, slot) => {
-    const remainder = slot.players.length % size;
+    const remainder = incompleteCount(slot.players.length, game);
     return { incompletePlayers: result.incompletePlayers + remainder, incompleteTeams: result.incompleteTeams + (remainder ? 1 : 0) };
   }, { incompletePlayers: 0, incompleteTeams: 0 });
 }
@@ -201,11 +205,13 @@ function completeTeamGroups({ teeSheet, players, reserved, game }) {
   const size = getTeamSize(game);
   if (size === 1) return teeSheet;
   const playerMap = new Map(players.map(player => [key(player.id), player]));
-  let sheet = teeSheet;
+  // Prefer real foursomes where feasible. The second pass can then turn
+  // a leftover pair plus a four into two eligible threesomes.
+  let sheet = game?.allowThree ? completeTeamGroups({teeSheet, players, reserved, game: {...game,allowThree:false}}) : teeSheet;
   for (let round = 0; round < players.length; round += 1) {
     const current = teamCompletion(sheet, game);
     const total = sheet.reduce((sum, slot) => sum + slot.players.length, 0);
-    if (current.incompletePlayers === total % size && current.incompleteTeams <= 1) break;
+    if (game?.allowThree ? !current.incompletePlayers : current.incompletePlayers === total % size && current.incompleteTeams <= 1) break;
     const options = [];
     for (let source = 0; source < sheet.length; source += 1) {
       if (reserved.has(sheet[source].time) || !sheet[source].players.length) continue;
@@ -214,8 +220,9 @@ function completeTeamGroups({ teeSheet, players, reserved, game }) {
         const from = sheet[source].players.length;
         const to = sheet[target].players.length;
         for (let count = 1; count <= Math.min(from, 4 - to); count += 1) {
-          const playerDelta = (from - count) % size + (to + count) % size - from % size - to % size;
-          const teamDelta = Number((from - count) % size > 0) + Number((to + count) % size > 0) - Number(from % size > 0) - Number(to % size > 0);
+          const [a,b,c,d] = [from - count, to + count, from, to].map(n => incompleteCount(n, game));
+          const playerDelta = a + b - c - d;
+          const teamDelta = Number(a > 0) + Number(b > 0) - Number(c > 0) - Number(d > 0);
           if (playerDelta < 0 || playerDelta === 0 && teamDelta < 0) options.push({ source, target, count, playerDelta, teamDelta });
         }
       }
@@ -316,7 +323,7 @@ export function generateWeekSchedule({ weekId, players = [], weeks = [], weeklyG
     const sheet = attachTeams({ weekId, teeSheet: completed, game, players, teammateHistory: history.teammates });
     const count = sheet.reduce((sum, slot) => sum + slot.players.length, 0);
     const completion = teamCompletion(sheet, game);
-    const cost = scheduleCost(sheet, history, game);
+    const cost = scheduleCost(sheet, history, game) + (game?.allowThree ? sheet.filter(slot => slot.players.length === 3).length * 10000 : 0);
     if (!best || count > best.count || count === best.count && (
       completion.incompletePlayers < best.incompletePlayers
       || completion.incompletePlayers === best.incompletePlayers && (

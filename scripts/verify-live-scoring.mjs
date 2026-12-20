@@ -170,9 +170,10 @@ await db.exec('reset role;');
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261019025446_harden_league_object_privileges.sql', import.meta.url), 'utf8'));
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261101205048_live_scorecards.sql', import.meta.url), 'utf8'));
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261129183126_enforce_hole_score_cap.sql', import.meta.url), 'utf8'));
+await db.exec(await fs.readFile(new URL('../supabase/migrations/20261220191805_weekly_game_scoring.sql', import.meta.url), 'utf8'));
 await db.exec(`insert into public.league_rounds(week_id,date,attendance_deadline,status,rule_snapshot) values
- ('801',current_date-1,now()-interval '2 day','published','{"scoringMode":"individual","nineHoles":"front"}'),
- ('802',current_date-1,now()-interval '2 day','published','{"scoringMode":"scramble","nineHoles":"front"}'),
+ ('801',date '2026-10-05',timestamptz '2026-10-05 12:00:00-05','published','{"scoringMode":"individual","nineHoles":"front"}'),
+ ('802',date '2026-10-12',timestamptz '2026-10-12 12:00:00-05','published','{"scoringMode":"scramble","nineHoles":"front"}'),
  ('803',current_date+5,now()+interval '4 day','published','{"scoringMode":"individual","nineHoles":"front"}');
  insert into public.league_round_participants(week_id,player_id,team_id,handicap_used,tee_time) values
  ('801',1,null,4,'3:30 PM'),('801',2,null,6,'3:30 PM'),
@@ -230,5 +231,86 @@ await assert.rejects(() => rpc('802','save',1,7,shared.revision), /locked/); pas
 await asUser('00000000-0000-0000-0000-000000000003');
 assert.equal((await db.query('select * from public.league_scorecards')).rows.length,0); pass();
 await assert.rejects(() => rpc('801','start'), /Link your league/); pass();
+// Test every new snapshot through the actual commissioner RPCs. Use a past
+// date after publication so cutoff assertions are independent of wall time.
+const { formats, gameRules, cardHoles, freezeParticipants } = await import('../src/lib/game-rules.js');
+const { attachTeams } = await import('../src/lib/teams.js');
+const { summarizeCard } = await import('../src/lib/live-scoring.js');
+const admin = '00000000-0000-0000-0000-000000000005';
+const competitor = '00000000-0000-0000-0000-000000000001';
+const samplePlayers = [1,2,3,4].map(id=>({id, handicap: 6*id}));
+const { cupDraw } = await import('../src/lib/series.js');
+const ids = {};
+await asUser(admin);
+for (const [i,item] of formats.entries()) {
+  const rules = gameRules(item.format,'back');
+  const created = (await db.query("select public.create_league_round(current_date+$1::int,now()+interval '1 day',$2) r",[i+100,rules])).rows[0].r;
+  const weekId = created.week_id;
+  ids[item.format] = weekId;
+  const teeSheet = attachTeams({weekId,game:rules,teeSheet:[{time:'3:30 PM',players:rules.allowThree?[1,2,3]:[1,2,3,4]}]});
+  const participants = freezeParticipants({weekId,game:rules,teeSheet,players:samplePlayers});
+  const publishGame = (rules,people) => db.query('select public.publish_league_round($1,$2,$3,$4) result',
+    [weekId,JSON.stringify(teeSheet),JSON.stringify(people),JSON.stringify(rules)]);
+  await assert.rejects(()=>publishGame({...rules,format:'unsupported'},participants),/supported game/);pass();
+  if (rules.teamType) {
+    await assert.rejects(()=>publishGame(rules,participants.map((p,j)=>j===1?{...p,team_id:'invalid'}:p)),/team members/);pass();
+  }
+  if (['fourball','singles'].includes(item.format)) {
+    await assert.rejects(()=>publishGame(rules,participants),/Ryder Cup matches/);pass();
+    rules.matches=cupDraw(rules,teeSheet,[]);
+    await assert.rejects(()=>publishGame({...rules,matches:[rules.matches[0],rules.matches[0]]},participants),/exactly one match/);pass();
+  }
+  if (item.format==='championship') {
+    await assert.rejects(()=>publishGame(rules,participants),/Seed Championship/);pass();
+    rules.flights={1:'A',2:'A',3:'B',4:'C'};
+  }
+  const published = (await publishGame(rules,participants)).rows[0].result;
+  assert.equal(published.rule_snapshot.format,item.format); pass();
+  await db.exec("reset role; update public.league_rounds set date=current_date-1, attendance_deadline=now()-interval '2 days' where week_id='"+weekId+"'");
+  await asUser(admin);
+}
+const late = async (week, id, action, hole=null, gross=null, revision=null, partner=null) =>
+  (await db.query('select public.manage_late_card($1,$2,$3,$4,$5,$6,$7) c',[week,id,action,hole,gross,revision,partner])).rows[0].c;
+const flag = async (week,hole,id) => (await db.query('select public.set_league_flag($1,$2,$3) f',[week,hole,id])).rows[0].f;
+const mixedWeek = ids['mixed-net'];
+await asUser(competitor);
+await assert.rejects(()=>rpc(mixedWeek,'start'),/8 PM/);pass();
+await assert.rejects(()=>late(mixedWeek,2,'start'),/Commissioner/);pass();
+await assert.rejects(()=>flag(mixedWeek,11,1),/Commissioner/);pass();
+await denied("select league_private.scorecard_action('801','start',null,null,null,null,1)",/permission denied/);
+await asUser(admin);
+await assert.rejects(()=>late('803',1,'start'),/opens at 8 PM/);pass();
+await assert.rejects(()=>late(mixedWeek,4,'start'),/not assigned/);pass();
+await assert.rejects(()=>late(ids.pick,1,'start',null,null,null,1),/different scheduled/);pass();
+await assert.rejects(()=>late(ids.pick,1,'start',null,null,null,5),/different scheduled/);pass();
+assert.equal((await late(ids.pick,1,'start',null,null,null,2)).partner_id,2);pass();
+assert.equal((await late(ids.pick,1,'start',null,null,null,3)).partner_id,2);pass();
+await assert.rejects(()=>flag(mixedWeek,10,1),/contest hole/);pass();
+await assert.rejects(()=>flag(mixedWeek,11,5),/scheduled/);pass();
+assert.deepEqual(await flag(ids.events,10,3),{'10':3});pass();
+assert.deepEqual(await flag(ids.events,11,null),{'10':3,'11':null});pass();
+let first = await late(mixedWeek,1,'start');
+assert.deepEqual(first.holes,cardHoles(gameRules('mixed-net','back')));pass();
+assert.deepEqual(first.member_ids,[1]);pass();
+first = await late(mixedWeek,1,'save',2,3,first.revision);
+const second = await late(mixedWeek,2,'start');
+assert.equal(second.gross_scores[1],3);pass();
+assert.notEqual(first.handicap_used,second.handicap_used);pass();
+first = await late(mixedWeek,1,'save',2,4,first.revision);
+await assert.rejects(()=>late(mixedWeek,2,'save',2,3,second.revision),/changed on another device/);pass();
+assert.equal((await late(mixedWeek,2,'start')).gross_scores[1],4);pass();
+for(const id of [1,2,3]) {
+  let card=await late(mixedWeek,id,'start');
+  if(id===2) await assert.rejects(()=>late(mixedWeek,id,'save',2,5,card.revision),/scramble score is locked/);
+  for(const [i,hole] of card.holes.entries()) {
+    if (card.gross_scores[i]==null) card=await late(mixedWeek,id,'save',i+1,hole.par,card.revision);
+  }
+  card=await late(mixedWeek,id,'submit',null,null,card.revision);
+  const net=(await db.query('select net_score from public.player_scores where week_id=$1 and player_id=$2',[mixedWeek,id])).rows[0].net_score;
+  assert.equal(net,summarizeCard(card).net);pass();
+  assert.equal((await db.query('select status from public.league_rounds where week_id=$1',[mixedWeek])).rows[0].status,id===3?'finalized':'published');pass();
+}
+assert.deepEqual(await flag(mixedWeek,11,2),{'11':2});pass();
+assert.deepEqual((await db.query('select to_jsonb(s) row from public.player_scores s where id in (1001,1002) order by id')).rows,legacyBefore);pass();
 await db.close();
 console.log(`Passed ${checks} database security and transaction checks on a disposable legacy schema matching verified Lakes League column formats.`);

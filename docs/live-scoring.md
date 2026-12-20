@@ -1,5 +1,9 @@
 # Live weekly scoring
 
+For the new round picker, scoring rules, 8 PM cutoff and deployment sequence, see [Weekly games for 2027](weekly-games.md). The original flow below describes the earlier release.
+
+## Original release
+
 Players open their round from My Week or Results, start the round, and save gross scores one hole at a time. Each hole shows its par, maximum score, stroke index, handicap strokes, and net score. A blank hole requires an explicit score, including when the player uses the par shortcut. A saved draft resumes after reload. Unsaved edits are retained in the same browser tab for recovery; they do not reach the leaderboard until a save succeeds.
 
 Completing all nine holes opens the full scorecard for review. Players may edit any hole before choosing **Submit score & lock card**. Submission atomically creates the official weekly score and locks the card. Retrying submission is safe. Scrambles use one shared team card, one frozen team handicap, and one official score per team member; they do not create individual birdie/eagle records.

@@ -1,3 +1,4 @@
+import { holeRule } from '../lib/game-rules';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Minus, Plus } from 'lucide-react';
@@ -7,10 +8,10 @@ import { summarizeCard, formatToPar, maxHoleScore } from '../lib/live-scoring';
 
 export function ScorecardTable({ card, onEdit }) {
   const summary = summarizeCard(card);
-  return <div className="overflow-x-auto rounded-xl border"><table className="w-full text-left text-sm tabular-nums"><caption className="sr-only">Hole-by-hole scorecard</caption><thead className="bg-cream-200 text-xs"><tr>{['Hole', 'Par', 'Strokes', 'Gross', 'Net', ...(onEdit ? [''] : [])].map((label, i) => <th key={i} className="px-2 sm:px-3 py-3" scope="col">{label}</th>)}</tr></thead><tbody>{card.holes.map((hole, i) => <tr key={hole.number} className="border-t"><th className="px-2 sm:px-3 py-2" scope="row">{hole.number}</th><td className="px-2 sm:px-3 py-2">{hole.par}</td><td className="px-2 sm:px-3 py-2 text-forest-800">{summary.strokes[i] > 0 ? `+${summary.strokes[i]}` : summary.strokes[i]}</td><td className="px-2 sm:px-3 py-2 font-semibold">{card.gross_scores[i] ?? '—'}</td><td className="px-2 sm:px-3 py-2">{card.gross_scores[i] == null ? '—' : card.gross_scores[i] - summary.strokes[i]}</td>{onEdit && <td className="p-1"><Button variant="ghost" className="px-2 text-xs" aria-label={`Edit hole ${hole.number}`} onClick={() => onEdit(i)}>Edit</Button></td>}</tr>)}</tbody><tfoot className="border-t bg-cream-200 font-semibold"><tr><th className="px-2 sm:px-3 py-3" scope="row">Total</th><td className="px-2 sm:px-3 py-3">{card.holes.reduce((sum, hole) => sum + hole.par, 0)}</td><td className="px-2 sm:px-3 py-3">{card.handicap_used}</td><td className="px-2 sm:px-3 py-3">{summary.gross ?? '—'}</td><td className="px-2 sm:px-3 py-3">{summary.net ?? '—'}</td>{onEdit && <td />}</tr></tfoot></table></div>;
+  return <div className="overflow-x-auto rounded-xl border"><table className="w-full text-left text-sm tabular-nums"><caption className="sr-only">Hole-by-hole scorecard</caption><thead className="bg-cream-200 text-xs"><tr>{['Hole', 'Par', 'Strokes', 'Gross', 'Net', ...(onEdit ? [''] : [])].map((label, i) => <th key={i} className="px-2 sm:px-3 py-3" scope="col">{label}</th>)}</tr></thead><tbody>{card.holes.map((hole, i) => <tr key={hole.number} className="border-t"><th className="px-2 sm:px-3 py-2" scope="row">{hole.number}</th><td className="px-2 sm:px-3 py-2">{hole.par}</td><td className="px-2 sm:px-3 py-2 text-forest-800">{summary.strokes[i] > 0 ? `+${summary.strokes[i]}` : summary.strokes[i]}</td><td className="px-2 sm:px-3 py-2 font-semibold">{card.gross_scores[i] ?? '—'}</td><td className="px-2 sm:px-3 py-2">{card.gross_scores[i] == null ? '—' : card.gross_scores[i] - summary.strokes[i]}</td>{onEdit && <td className="p-1"><Button variant="ghost" className="px-2 text-xs" aria-label={`Edit hole ${hole.number}`} onClick={() => onEdit(i)}>Edit</Button></td>}</tr>)}</tbody><tfoot className="border-t bg-cream-200 font-semibold"><tr><th className="px-2 sm:px-3 py-3" scope="row">Total</th><td className="px-2 sm:px-3 py-3">{card.holes.reduce((sum, hole) => sum + hole.par, 0)}</td><td className="px-2 sm:px-3 py-3">{summary.strokes.reduce((sum,n) => sum+n, 0)}</td><td className="px-2 sm:px-3 py-3">{summary.gross ?? '—'}</td><td className="px-2 sm:px-3 py-3">{summary.net ?? '—'}</td>{onEdit && <td />}</tr></tfoot></table></div>;
 }
 
-export default function LiveScorecard({ card, mutate, refresh, resultsUrl, editable = true, teammateNames = [] }) {
+export default function LiveScorecard({ game, card, mutate, refresh, resultsUrl, editable = true, teammateNames = [] }) {
   const draftKey = `lakes:score-draft:v1:${card.week_id}:${card.entry_key}`;
   const clearDraft = () => { try { sessionStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ } };
   const [recovered] = useState(() => {
@@ -139,11 +140,12 @@ export default function LiveScorecard({ card, mutate, refresh, resultsUrl, edita
       <CardContent className="space-y-3 p-3 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 ref={heading} tabIndex={-1} className="whitespace-nowrap font-display text-2xl font-semibold">Hole {hole.number} of 9</h2>
+            <h2 ref={heading} tabIndex={-1} className="whitespace-nowrap font-display text-2xl font-semibold">Hole {hole.number}{hole.number <= 9 && ' of 9'}</h2>
             <p className="text-sm">Par {hole.par} · Max {max}</p>
           </div>
           <div className="pt-1 text-right text-sm text-charcoal-600"><p>{hole.yards} yd</p><p>Stroke index {hole.handicapIndex}</p></div>
         </div>
+        {holeRule(game,index) && <p className="rounded-lg bg-cream-100 p-2 text-sm font-semibold">{holeRule(game,index)}</p>}
         <fieldset disabled={pending} className="space-y-2">
           <legend className="mb-1 text-sm font-semibold">Gross score</legend>
           <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem_auto] items-center gap-1.5 sm:gap-2">

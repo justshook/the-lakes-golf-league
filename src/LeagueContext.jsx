@@ -1,3 +1,5 @@
+import { gameRules, supported, freezeParticipants, isCup } from './lib/game-rules';
+import { seedFlights, cupDraw, validateCupDraw, earlierRounds, alignCupPairs } from './lib/series';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, isDemoMode } from './supabaseClient';
 import { usePlayerSession } from './contexts/PlayerSessionContext';
@@ -7,15 +9,14 @@ import { generateWeekSchedule, validateTeeSheet } from './lib/scheduler';
 import { recordLedgerEntry as persistLedgerEntry, ledgerEntryFromRow } from './services/ledger-service';
 import { normalizeLedgerEntry, reconcileLedger } from './lib/ledger';
 import { readAllRows } from './lib/pagination';
-import { getPlayerTeam, getTeamsForWeek } from './lib/teams';
+import { createTeam, getPlayerTeam, getTeamsForWeek } from './lib/teams';
 import { publishLeagueRound, submitPlayerScore, readableServiceError } from './lib/player-service';
-import { calc9HoleHandicap, calcTeamHandicap, generateSeasonWeeks, teeTimes, courseHoles, initialWeeklyGames, moneyCategories, SCHEDULE_FIXED_PARTNER, calculateFlights, calculateChampionshipStandings } from './constants';
+import { generateSeasonWeeks, teeTimes, courseHoles, initialWeeklyGames, moneyCategories, SCHEDULE_FIXED_PARTNER, calculateFlights, calculateChampionshipStandings } from './constants';
 
 const LeagueContext = createContext(null);
 const same = (a, b) => String(a) === String(b);
 const blank = () => ({ players: [], weeks: [], weeklyGames: [], playerScores: [], attendanceRows: [], ledgerEntries: [], giantSkins: courseHoles.map(h => ({ ...h, lowScore: null, players: [] })) });
 const demo = () => ({ ...blank(), players: structuredClone(demoPlayers), weeks: structuredClone(demoWeeks), weeklyGames: structuredClone(demoGames), playerScores: [...structuredClone(demoScores), ...demoScoresFromCards(demoCards())], ledgerEntries: structuredClone(demoLedger) });
-const supported = (game, week) => week.nineHoles === 'front' && ['individual', 'scramble'].includes(game?.scoringMode) && (!game.teamType || game.handicapFormat === 'scramble');
 const gameFromRow = row => ({ weekId: row.week_id, gameName: row.game_name, gameDescription: row.game_description, teamType: row.team_type, handicapFormat: row.handicap_format, sideGame: row.side_game, sideGameDescription: row.side_game_description, manualNetEntry: row.manual_net_entry, noHandicap: row.no_handicap });
 
 export function useLeague() {
@@ -83,7 +84,7 @@ export function LeagueProvider({ children }) {
       next.weeklyGames = initialWeeklyGames.map(game => ({ ...game, ...(rows.weekly_games.find(g => same(g.week_id, game.weekId)) ? gameFromRow(rows.weekly_games.find(g => same(g.week_id, game.weekId))) : {}) }));
       for (const round of rows.league_rounds) {
         const game = { ...round.rule_snapshot, weekId: round.week_id };
-        const week = { id: round.week_id, date: round.date, nineHoles: game.nineHoles || 'front', status: round.status, teeSheet: round.tee_sheet || [], attendanceDeadline: round.attendance_deadline, scoreSubmissionEnabled: round.score_submission_enabled, weatherCancelled: round.status === 'cancelled', legacy: false };
+        const week = { id: round.week_id, publishedAt: round.published_at, gameFormat: game.format, date: round.date, nineHoles: game.nineHoles || 'front', status: round.status, teeSheet: round.tee_sheet || [], attendanceDeadline: round.attendance_deadline, scoreSubmissionEnabled: round.score_submission_enabled, weatherCancelled: round.status === 'cancelled', legacy: false };
         week.isScoringSupported = supported(game, week);
         next.weeks = next.weeks.filter(w => !same(w.id, week.id)); next.weeks.push(week);
         next.weeklyGames = next.weeklyGames.filter(g => !same(g.weekId, week.id)); next.weeklyGames.push(game);
@@ -127,48 +128,59 @@ export function LeagueProvider({ children }) {
       })
     : effectivePlayers;
   const requireAdmin = () => { if (!session.isAdmin) throw new Error('Commissioner access is required.'); };
-  const generateDraft = weekId => {
+  const generateDraft = (weekId, override) => {
     requireAdmin();
     const week = state.weeks.find(w => same(w.id, weekId));
     if (!week || week.legacy || !['draft', 'published'].includes(week.status)) throw new Error('This round cannot be scheduled.');
     if (state.playerScores.some(score => same(score.week_id, weekId))) throw new Error('Scores are already recorded. This tee sheet is locked.');
     if (!playersForRound(week).length) throw new Error('No paid players for this season. Refresh after registration.');
-    return generateWeekSchedule({ weekId, players: playersForRound(week), weeks: state.weeks, weeklyGames: state.weeklyGames, teeTimes, game: getGameForWeek(weekId), attendance: attendanceRows, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER });
+    const game = { ...(override || getGameForWeek(weekId)) };
+    const options = { weekId, players: playersForRound(week), weeks: state.weeks, weeklyGames: state.weeklyGames, teeTimes, game, attendance: attendanceRows, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER };
+    const draft = generateWeekSchedule(options);
+    if (isCup(game)) {
+      const previous = earlierRounds(week, state.weeklyGames, state.weeks, isCup);
+      if (game.format === 'fourball' && previous.length) {
+        draft.teeSheet = alignCupPairs(draft.teeSheet, previous, teeSheet => validateTeeSheet({ ...options, teeSheet }).valid,
+          memberIds => createTeam({weekId, memberIds, game}));
+        draft.teams = getTeamsForWeek({weekId, teeSheet:draft.teeSheet, game});
+      }
+      game.matches = cupDraw(game, draft.teeSheet, previous);
+    }
+    return { ...draft, game };
   };
 
   const publishDraft = async (weekId, draft) => {
     requireAdmin();
     const week = state.weeks.find(w => same(w.id, weekId));
-    const game = getGameForWeek(weekId);
+    const game = { ...(draft.game || getGameForWeek(weekId)) };
     if (!week || week.legacy || !['draft', 'published'].includes(week.status) || state.playerScores.some(s => same(s.week_id, weekId))) throw new Error('This round is locked.');
-    if (!supported(game, week)) throw new Error('This round needs verified course and scoring rules before publishing.');
+    if (!supported(game, { ...week, nineHoles: game.nineHoles })) throw new Error('This round needs verified course and scoring rules before publishing.');
     const check = validateTeeSheet({ teeSheet: draft.teeSheet, players: playersForRound(week), teeTimes, attendance: attendanceRows, weekId, game, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER });
     if (!check.valid) throw new Error(check.errors.map(error => error.message).join(' '));
     if (draft.unscheduled?.length) throw new Error('Resolve unscheduled players before publishing.');
     const teams = getTeamsForWeek({ weekId, teeSheet: draft.teeSheet, game });
     if (teams.some(team => team.status !== 'complete')) throw new Error('Resolve incomplete teams before publishing.');
-    const missingHandicap = draft.teeSheet.some(slot => slot.players.some(id => getPlayerById(id)?.handicap == null));
-    if (missingHandicap) throw new Error('Record a handicap for every scheduled player before publishing.');
-    const participants = draft.teeSheet.flatMap(slot => slot.players.map(id => {
-      const team = teams.find(t => t.memberIds.some(member => same(member, id)));
-      const handicap = team ? calcTeamHandicap(team.memberIds.map(member => calc9HoleHandicap(getPlayerById(member).handicap)), 'scramble') : calc9HoleHandicap(getPlayerById(id).handicap);
-      return { player_id: Number(id), team_id: team?.teamId || null, handicap_used: handicap, tee_time: slot.time };
-    }));
-    if (!isDemoMode) await publishLeagueRound(supabase, { weekId, teeSheet: draft.teeSheet, participants, ruleSnapshot: { ...game, nineHoles: week.nineHoles } });
+    const participants = freezeParticipants({ weekId, teeSheet: draft.teeSheet, game, players: state.players });
+    if (game.format === 'championship') {
+      game.flights = seedFlights(week, state.weeklyGames, state.weeks, playersForRound(week), state.playerScores);
+      if (!Object.keys(game.flights).length) throw new Error('The Championship requires a season money list. Record pre-Championship winnings before publishing.');
+    }
+    if (isCup(game)) game.matches = validateCupDraw(game, draft.teeSheet, earlierRounds(week, state.weeklyGames, state.weeks, isCup));
+    if (!isDemoMode) await publishLeagueRound(supabase, { weekId, teeSheet: draft.teeSheet, participants, ruleSnapshot: game });
     if (isDemoMode) {
-      setState(current => ({ ...current, weeks: current.weeks.map(w => same(w.id, weekId) ? { ...w, teeSheet: draft.teeSheet, status: 'published' } : w) }));
+      setState(current => ({ ...current,
+        weeklyGames: current.weeklyGames.map(g => same(g.weekId, weekId) ? { ...game, weekId } : g),
+        weeks: current.weeks.map(w => same(w.id, weekId) ? { ...w, gameFormat: game.format, nineHoles: game.nineHoles, teeSheet: draft.teeSheet, status: 'published' } : w) }));
       session.updateDemoRound?.({ ...week, status: 'published' });
     }
     else { await refreshData(); await session.refreshProfile(); }
   };
 
-  const createRound = async ({ date, attendanceDeadline, teamType }) => {
+  const createRound = async ({ date, attendanceDeadline, format, nineHoles }) => {
     requireAdmin();
-    if (teamType === 'individual') teamType = null;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(new Date(attendanceDeadline).getTime())) throw new Error('Enter a round date and attendance deadline.');
     if (state.weeks.some(w => w.date === date)) throw new Error('A round already exists on that date.');
-    if (![null, '', '2-person', '4-person'].includes(teamType)) throw new Error('Choose a supported game.');
-    const game = { gameName: teamType ? `${teamType === '2-person' ? 'Two' : 'Four'}-person scramble` : 'Individual stroke play', teamType: teamType || null, scoringMode: teamType ? 'scramble' : 'individual', handicapFormat: 'scramble', nineHoles: 'front' };
+    const game = gameRules(format, nineHoles);
     if (!isDemoMode) {
       const { data, error } = await supabase.rpc('create_league_round', { p_date: date, p_attendance_deadline: attendanceDeadline, p_rule_snapshot: game });
       if (error) throw new Error(readableServiceError(error));
@@ -176,7 +188,7 @@ export function LeagueProvider({ children }) {
       setSelectedWeek(data.week_id); return { ...data, id: data.week_id };
     } else {
       const id = date.replaceAll('-', '');
-      setState(current => ({ ...current, weeks: [...current.weeks, { id, date, nineHoles: 'front', status: 'draft', teeSheet: [], attendanceDeadline, scoreSubmissionEnabled: true, legacy: false, isScoringSupported: true }].sort((a,b) => a.date.localeCompare(b.date)), weeklyGames: [...current.weeklyGames, { ...game, weekId: id }] }));
+      setState(current => ({ ...current, weeks: [...current.weeks, { id, date, gameFormat: game.format, nineHoles, status: 'draft', teeSheet: [], attendanceDeadline, scoreSubmissionEnabled: true, legacy: false, isScoringSupported: true }].sort((a,b) => a.date.localeCompare(b.date)), weeklyGames: [...current.weeklyGames, { ...game, weekId: id }] }));
       setSelectedWeek(id);
       session.updateDemoRound?.({ id, date, status: 'draft', attendanceDeadline });
       return { id, date };

@@ -95,11 +95,11 @@ These callback fixes and configuration steps address the app-side return flow. A
 | `submit_league_score(p_week_id,p_gross_score,p_birdie_holes,p_eagle_holes)` | Auth-linked participant only. Uses frozen team/handicap, validates round/date/withdrawals, calculates net on server and records all eligible team members atomically. Does not accept client identity, net score or handicap. Existing scores require an admin correction. |
 | `cancel_league_round(p_week_id)` | Admin-only; cannot cancel a scored/finalized round. Sets cancelled and closes scoring. |
 
-`p_tee_sheet` is an array of `{time, players:[numericPlayerId]}` objects (objects with `id` are accepted too). `p_participants` is an array of `{player_id, team_id, handicap_used, tee_time}` with one row per player; individual `team_id` is null. Frozen team members must share the same time and handicap. `p_rule_snapshot` currently supports `scoringMode: individual|scramble`, `teamType: null|2-person|4-person`, `nineHoles: front`, with game name/description and supported handicap settings retained for display.
+`p_tee_sheet` is an array of `{time, players:[numericPlayerId]}` objects (objects with `id` are accepted too). `p_participants` is an array of `{player_id, team_id, handicap_used, tee_time}` with one row per player; individual `team_id` is null. Players on a shared scramble card use the same tee time and handicap. Own-ball teams share a time and retain individual handicaps. New snapshots have a stable format ID, a scoring mode (individual, team, or scramble), the team size and selected nine. See [weekly games](weekly-games.md).
 
 ## Intentional limits of this first migration
 
-- Automated live publication/scoring supports front-nine individual rounds and two-/four-person scrambles. It rejects back-nine and other team formats until course rating data and their scoring rules are verified. Historical legacy results remain viewable.
+- The weekly game migration extends publication and scoring to both nines. Historical results remain viewable.
 - No historical team identities are reconstructed by guessing player order. New rounds store explicit participant/team snapshots.
 - The database trusts a verified commissioner to approve frozen handicap values. Player score submission cannot change them. A future course/rating schema can move all handicap calculation into the database.
 - Self-service scoring does not automatically recalculate season prizes or giant skins, and does not implement independent second-player score confirmation. Those require another reviewed result-finalization workflow. Team cards cannot generate individual birdie/eagle records.

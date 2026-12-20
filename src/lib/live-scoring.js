@@ -1,3 +1,4 @@
+import { gameRows } from './game-scoring.js';
 import { courseHoles } from '../constants.js';
 
 export const chicagoToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -6,12 +7,20 @@ export const formatToPar = value => value == null ? '—' : value === 0 ? 'E' : 
 
 export const maxHoleScore = hole => hole.par + 4;
 
-export function scoreEntryStatus(week, { demo = false, today = chicagoToday() } = {}) {
+export function pastCutoff(week, now = new Date()) {
+  const today = chicagoToday(now);
+  const hour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: '2-digit', hourCycle: 'h23' }).format(now);
+  return Boolean(week && (week.gameFormat || week.date >= '2027-01-01') &&
+    (week.date < today || week.date === today && Number(hour) >= 20));
+}
+
+export function scoreEntryStatus(week, { demo = false, now = new Date(), today = chicagoToday(now) } = {}) {
   if (!week) return 'missing';
   if (week.weatherCancelled || week.status === 'cancelled') return 'cancelled';
   if (week.status === 'finalized') return 'final';
   if (week.status !== 'published' || (!demo && week.date > today)) return 'upcoming';
   if (!week.isScoringSupported || week.scoreSubmissionEnabled === false) return 'closed';
+  if (!demo && pastCutoff(week, now)) return 'closed';
   return 'live';
 }
 export function currentResultsWeek(weeks, today = chicagoToday()) {
@@ -22,7 +31,6 @@ export function currentResultsWeek(weeks, today = chicagoToday()) {
   const start = monday.toISOString().slice(0, 10), end = sunday.toISOString().slice(0, 10);
   const eligible = weeks.filter(w => !w.weatherCancelled && ['published', 'finalized'].includes(w.status)).sort((a, b) => a.date.localeCompare(b.date));
   return eligible.findLast(w => w.date >= start && w.date <= end && w.date <= today && w.status === 'published' && w.scoreSubmissionEnabled !== false)
-    || eligible.findLast(w => w.status === 'finalized')
     || eligible.findLast(w => w.date <= today) || eligible.find(w => w.date > today) || null;
 }
 
@@ -36,7 +44,7 @@ export function allocateStrokes(handicap, holes) {
 }
 
 export function summarizeCard(card) {
-  const strokes = allocateStrokes(Number(card.handicap_used), card.holes);
+  const strokes = allocateStrokes(Number(card.handicap_used), card.holes).map((n,i) => card.holes[i].sharedGross ? 0 : n);
   let gross = 0, net = 0, par = 0, thru = 0;
   card.holes.forEach((hole, i) => {
     const value = card.gross_scores[i];
@@ -46,7 +54,9 @@ export function summarizeCard(card) {
   return { gross: thru ? gross : null, net: thru ? net : null, toPar: thru ? net - par : null, thru, strokes, complete: thru === card.holes.length };
 }
 
-export function weeklyLeaderboard({ week, players, participants = [], cards = [], scores = [], teams = [] }) {
+export function weeklyLeaderboard(input) {
+  const { week, game, players, participants = [], cards = [], scores = [], teams = [] } = input;
+  if (week && game?.format) return gameRows({ ...input, closed: input.closed ?? (week.status === 'finalized' || pastCutoff(week)) }, summarizeCard);
   if (!week) return [];
   const sameWeek = row => String(row.week_id) === String(week.id);
   const names = new Map(players.map(player => [String(player.id), player.name]));

@@ -2,10 +2,11 @@
 // Formula: round((handicap18/2)*(slope/113)+(courseRating-par))
 // Arlington Lakes Black-Front (9 holes): Slope=123, Course Rating=33.1, Par=34
 // Maximum 9-hole handicap is capped at 13
-export const calc9HoleHandicap = (handicap18) => {
-  const slope = 123;
+// CDGA Arlington Lakes, men's black tees. https://www.cdga.org/clubs.asp?cid=571&cmd=&show=off
+export const calc9HoleHandicap = (handicap18, nine = 'front') => {
+  const slope = nine === 'back' ? 121 : 123;
   const standardSlope = 113;
-  const courseRating = 33.1;
+  const courseRating = nine === 'back' ? 32.9 : 33.1;
   const par = 34;
   const MAX_HANDICAP = 13;
   return Math.min(Math.round((handicap18 / 2) * (slope / standardSlope) + (courseRating - par)), MAX_HANDICAP);

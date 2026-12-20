@@ -23,7 +23,7 @@ export function createTeam({ weekId, memberIds, game, previous = null }) {
     teamId: previous?.teamId || stableTeamId(weekId, ids, teamType),
     memberIds: ids,
     teamType,
-    status: ids.length === getTeamSize(game) ? 'complete' : 'incomplete',
+    status: ids.length === getTeamSize(game) || (game?.allowThree && ids.length === 3) ? 'complete' : 'incomplete',
   };
 }
 

@@ -5,14 +5,14 @@ import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
 
-export default function PlayerAccountGate({ children }) {
+export default function PlayerAccountGate({ children, allowAdmin = false }) {
   const location = useLocation();
   const loginUrl = '/login?' + new URLSearchParams({ next: location.pathname + location.search + location.hash });
-  const { user, playerId, loading, error, profileError, configured, refreshProfile, signOut } = usePlayerSession();
+  const { user, playerId, isAdmin, loading, error, profileError, configured, refreshProfile, signOut } = usePlayerSession();
   const [retryError, setRetryError] = React.useState('');
   async function retry() { setRetryError(''); try { await refreshProfile(); } catch (e) { setRetryError(e.message || 'Please try again.'); } }
   if (loading) return <div className="flex min-h-[40vh] items-center justify-center gap-3 text-sm text-charcoal-600" role="status"><LoaderCircle className="size-5 animate-spin" />Loading your profile…</div>;
-  if (user && playerId && !error) return children;
+  if (user && (playerId || allowAdmin && isAdmin) && !error) return children;
   const Icon = error ? CircleAlert : user ? MailCheck : Flag;
   return <div className="mx-auto max-w-xl space-y-6 py-5 sm:py-12">
     <div className="space-y-2 text-center"><p className="page-eyebrow">Your Monday, sorted</p><h1 className="page-heading">Your league. All in one place.</h1><p className="text-sm leading-6 text-charcoal-600">Your tee time, your team, and your season—right here.</p></div>

@@ -75,9 +75,7 @@ pushes; direct SQL execution did not populate it.
 See [account setup](auth-setup.md), [object permissions](object-privileges.md),
 [ledger setup](ledger-setup.md), and [Stripe security](stripe-security.md).
 
-Current automated scoring supports the verified front-nine course settings for individual
-stroke play and two-/four-person scramble. Back-nine settings and other game formats need
-verified course/rule configuration. Legacy formats remain readable as recorded history.
+The [weekly game migration](weekly-games.md) extends scoring to both nines and the 2026 game list. Legacy results remain readable as recorded history.
 
 Further delivery needed before operating the entire league solely in this app:
 

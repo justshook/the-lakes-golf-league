@@ -1,14 +1,15 @@
+import { earlierRounds } from '../lib/series';
 import { demoCards, demoScoresFromCards, demoKey } from '../demo/scorecards';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLeague } from '../LeagueContext';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { supabase, isDemoMode } from '../supabaseClient';
 import { loadLiveWeek, changeScorecard } from '../services/live-scoring-service';
-import { calc9HoleHandicap, calcTeamHandicap, courseHoles } from '../constants';
+import { freezeParticipants, cardHoles, isMixed, isCup } from '../lib/game-rules';
 import { entryKey, maxHoleScore } from '../lib/live-scoring';
-import { getTeamsForWeek } from '../lib/teams';
 
-const empty = { cards: [], participants: [], scores: [] };
+
+const empty = { flags: {}, cards: [], participants: [], scores: [] };
 export function useLiveWeek(weekId, { poll = true } = {}) {
   const { weeks, weeklyGames, players, playerScores, recordDemoScores, refreshData } = useLeague();
   const { playerId, user } = usePlayerSession();
@@ -17,14 +18,9 @@ export function useLiveWeek(weekId, { poll = true } = {}) {
   const demoSnapshot = useCallback(() => {
     const week = weeks.find(w => String(w.id) === String(weekId));
     const game = weeklyGames.find(g => String(g.weekId) === String(weekId));
-    const teams = getTeamsForWeek({ weekId, teeSheet: week?.teeSheet || [], game });
-    const participants = (week?.teeSheet || []).flatMap(slot => slot.players.map(id => {
-      const team = teams.find(t => t.memberIds.includes(id));
-      const handicaps = (team?.memberIds || [id]).map(pid => calc9HoleHandicap(players.find(p => p.id === pid)?.handicap));
-      return { week_id: String(weekId), player_id: id, team_id: team?.teamId || null, handicap_used: team ? calcTeamHandicap(handicaps, 'scramble') : handicaps[0] };
-    }));
+    const participants = week ? freezeParticipants({ weekId, teeSheet: week.teeSheet, game, players }) : [];
     const cards = demoCards().filter(c => c.week_id === String(weekId));
-    return { cards, participants, scores: playerScores.filter(s => String(s.week_id) === String(weekId)) };
+    return { flags: JSON.parse(sessionStorage.getItem('flags:' + weekId) || '{}'), cards, participants, scores: playerScores.filter(s => String(s.week_id) === String(weekId)) };
   }, [weekId, weeks, weeklyGames, players, playerScores]);
 
   const refresh = useCallback(async () => {
@@ -32,7 +28,24 @@ export function useLiveWeek(weekId, { poll = true } = {}) {
     if (busy.current) return;
     const version = ++request.current;
     try {
-      const next = isDemoMode ? demoSnapshot() : await loadLiveWeek(supabase, weekId);
+      const week = weeks.find(w => String(w.id) === String(weekId));
+      const game = weeklyGames.find(g => String(g.weekId) === String(weekId));
+      const next = isDemoMode ? demoSnapshot() : await loadLiveWeek(supabase, weekId, Boolean(game?.format));
+      if (version !== request.current) return false;
+      if (next.round && (next.round.published_at !== week.publishedAt || next.round.status !== week.status)) {
+        await refreshData({background:true});
+        return false;
+      }
+      if (week && (isCup(game) || game?.format === 'championship')) {
+        const include = isCup(game) ? isCup : g => g?.format === 'championship';
+        next.previous = await Promise.all(earlierRounds(week, weeklyGames, weeks, include).map(async item => ({
+          ...item, ...(isDemoMode ? {
+            scores: playerScores.filter(s => String(s.week_id) === String(item.week.id)),
+            cards: demoCards().filter(c => c.week_id === String(item.week.id)),
+            participants: freezeParticipants({weekId:item.week.id, teeSheet:item.week.teeSheet, game:item.game, players}),
+          } : await loadLiveWeek(supabase,item.week.id)),
+        })));
+      }
       if (version !== request.current) return false;
       setState({ ...next, loading: false, error: '', updatedAt: new Date() });
       return true;
@@ -40,17 +53,24 @@ export function useLiveWeek(weekId, { poll = true } = {}) {
       if (version === request.current) setState(current => ({ ...current, loading: false, error: error.message }));
       return false;
     }
-  }, [weekId, user?.id, demoSnapshot]);
+  }, [weekId, user?.id, demoSnapshot, weeks, weeklyGames, players, playerScores, refreshData]);
   useEffect(() => {
     setState({ ...empty, loading: true, error: '', updatedAt: null });
     refresh();
     const wake = () => { if (document.visibilityState !== 'hidden') refresh(); };
     if (!poll) return () => { request.current++; };
     const timer = setInterval(wake, 10000);
+    // Coalesce saves from a shared hole. Polling covers offline clients,
+    // suspended tabs and projects without a Realtime publication.
+    let debounce;
+    const channel = !isDemoMode && user && weekId != null && weeklyGames.some(g => String(g.weekId) === String(weekId) && g.format)
+      ? supabase.channel('scores:' + weekId + ':' + crypto.randomUUID())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'league_scorecards', filter: 'week_id=eq.' + weekId },
+          () => { clearTimeout(debounce); debounce = setTimeout(wake, 150); }).subscribe() : null;
     window.addEventListener('focus', wake); window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
-    return () => { request.current++; clearInterval(timer); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
-  }, [refresh, poll]);
+    return () => { request.current++; clearTimeout(debounce); if (channel) void supabase.removeChannel(channel); clearInterval(timer); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); document.removeEventListener('visibilitychange', wake); };
+  }, [refresh, poll, weekId, weeklyGames, user]);
 
   const mutate = async input => {
     if (busy.current) throw new Error('Please wait for the current save.');
@@ -60,12 +80,15 @@ export function useLiveWeek(weekId, { poll = true } = {}) {
       let card;
       if (isDemoMode) {
         const snapshot = demoSnapshot();
-        const participant = snapshot.participants.find(p => String(p.player_id) === String(playerId));
+        const participant = snapshot.participants.find(p => String(p.player_id) === String(input.asPlayer ?? playerId));
         if (!participant) throw new Error('You are not assigned to this round.');
-        const key = entryKey(participant), all = demoCards();
+        const game = weeklyGames.find(g => String(g.weekId) === String(weekId));
+        const cardKey = p => game.scoringMode === 'scramble' ? entryKey(p) : 'player:' + p.player_id;
+        const key = cardKey(participant), all = demoCards();
+        const peers = all.filter(c => c.week_id === String(weekId) && c.team_id === participant.team_id && c.entry_key !== key);
         card = all.find(c => c.week_id === String(weekId) && c.entry_key === key);
         if (input.action === 'start' && !card) {
-          card = { week_id: String(weekId), entry_key: key, team_id: participant.team_id, member_ids: snapshot.participants.filter(p => entryKey(p) === key).map(p => p.player_id), handicap_used: participant.handicap_used, holes: courseHoles.slice(0, 9), gross_scores: Array(9).fill(null), revision: 0, submitted_at: null };
+          card = { week_id: String(weekId), entry_key: key, team_id: participant.team_id, member_ids: snapshot.participants.filter(p => cardKey(p) === key).map(p => p.player_id), handicap_used: participant.handicap_used, partner_id: input.partner ?? null, holes: cardHoles(game), gross_scores: Array.from({length:9}, (_,i) => isMixed(game) && i%3===1 ? peers[0]?.gross_scores[i] ?? null : null), revision: 0, submitted_at: null };
           all.push(card);
         } else if (input.action !== 'start') {
           if (!card || card.submitted_at) throw new Error('This scorecard is locked.');
@@ -73,6 +96,10 @@ export function useLiveWeek(weekId, { poll = true } = {}) {
           if (input.action === 'save') {
             const hole = card.holes[input.hole - 1];
             if (!hole || !Number.isInteger(input.gross) || input.gross < 1 || input.gross > maxHoleScore(hole)) throw new Error('Enter a valid score within the hole limit.');
+            if (isMixed(game) && input.hole % 3 === 2 && input.gross !== card.gross_scores[input.hole - 1]) {
+              if (peers.some(c => c.submitted_at)) throw new Error('A teammate has submitted. This scramble score is locked.');
+              peers.forEach(c => { c.gross_scores[input.hole - 1] = input.gross; c.revision++; });
+            }
             card.gross_scores[input.hole - 1] = input.gross;
           }
           if (input.action === 'submit') {

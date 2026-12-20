@@ -1,3 +1,6 @@
+import CupSetup from '../components/CupSetup';
+import GameSelect from '../components/GameSelect';
+import { gameRules } from '../lib/game-rules';
 import RegistrationReview from '../components/RegistrationReview';
 import RegistrationList from '../components/RegistrationList';
 import CommissionerLedger from '../components/CommissionerLedger';
@@ -6,7 +9,7 @@ import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowUpRight, CalendarDays, CheckCircle2, CloudRain, Flag, LoaderCircle, Plus, RefreshCw, Send, Shuffle } from 'lucide-react';
 import { useLeague } from '../LeagueContext';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
-import { chicagoToday, scoreEntryStatus } from '../lib/live-scoring';
+import { chicagoToday, scoreEntryStatus, pastCutoff } from '../lib/live-scoring';
 import { useLiveWeek } from '../hooks/useLiveWeek';
 import { getTeamsForSlot } from '../lib/teams';
 import { Button } from '../components/ui/button';
@@ -68,16 +71,20 @@ export default function CommissionerPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newRoundDate, setNewRoundDate] = useState('');
   const [newRoundDeadline, setNewRoundDeadline] = useState('');
-  const [newRoundTeamType, setNewRoundTeamType] = useState('individual');
+  const [newGame, setNewGame] = useState(() => gameRules('individual'));
+  const [choice, setChoice] = useState(null);
   const week = weeks.find(row => sameId(row.id, selectedWeek)) || weeks[0];
   const weekKey = week ? String(week.id) : '';
   const draft = drafts[weekKey];
   const scoringOpen = scoreEntryStatus(week) === 'live';
-  const live = useLiveWeek(isAdmin && scoringOpen ? week?.id : null);
+  const late = !week?.legacy && week?.status === 'published' && pastCutoff(week);
+  const live = useLiveWeek(isAdmin && (scoringOpen || late) ? week?.id : null);
   const changedAssignments = draft && week?.status === 'published'
     ? players.filter(player => assignmentSignature(week.teeSheet || [], player.id) !== assignmentSignature(draft.teeSheet, player.id))
     : [];
-  const game = week ? getGameForWeek?.(week.id) || {} : {};
+  const publishedGame = week ? getGameForWeek?.(week.id) || {} : {};
+  const game = draft?.game || publishedGame;
+  const selectedGame = choice || game;
   const teeSheet = draft?.teeSheet || week?.teeSheet || [];
   const playerMap = useMemo(() => new Map(players.map(player => [String(player.id), player])), [players]);
   const playerName = id => playerMap.get(String(id))?.name || 'Unknown player';
@@ -101,12 +108,13 @@ export default function CommissionerPage() {
   const incompleteTeams = draft?.teeSheet?.flatMap(slot => getTeamsForSlot({ weekId: week?.id, slot, game }))
     .filter(team => team.status === 'incomplete') || [];
   const hasUnresolvedDraft = Boolean(draft?.unscheduled?.length || incompleteTeams.length);
-  const controlsDisabled = Boolean(busy || isLoading || dataError || readOnly || roundScores.length || live.cards.length);
+  const controlsDisabled = Boolean(busy || isLoading || dataError || readOnly || late || roundScores.length || live.cards.length);
   const shortDate = date => formatShortDate?.(date) || date;
 
   useEffect(() => {
     setError('');
     setNotice('');
+    setChoice(null);
     setCancelOpen(false);
     setPublishOpen(false);
   }, [weekKey]);
@@ -115,9 +123,10 @@ export default function CommissionerPage() {
     setError('');
     setNotice('');
     try {
-      const result = generateDraft(week.id);
+      const result = generateDraft(week.id, { ...selectedGame });
       if (!result || !Array.isArray(result.teeSheet)) throw new Error('The tee sheet could not be generated. Please try again.');
       saveDraft(result);
+      setChoice(null);
       setNotice('Draft generated. Review the groups below before publishing.');
     } catch (err) {
       setError(err?.message || 'The tee sheet could not be generated. Please try again.');
@@ -172,7 +181,7 @@ export default function CommissionerPage() {
     setError('');
     setNotice('');
     try {
-      const created = await createRound({ date: newRoundDate, attendanceDeadline: deadline.toISOString(), teamType: newRoundTeamType });
+      const created = await createRound({ date: newRoundDate, attendanceDeadline: deadline.toISOString(), format: newGame.format, nineHoles: newGame.nineHoles });
       if (created?.id != null) setSelectedWeek(created.id);
       setCreateOpen(false);
       setNewRoundDate('');
@@ -206,8 +215,7 @@ export default function CommissionerPage() {
         <form onSubmit={handleCreate} className="space-y-4">
           <div><label htmlFor="new-round-date" className="mb-2 block text-sm font-medium">Round date</label><Input id="new-round-date" type="date" required value={newRoundDate} onChange={event => { setNewRoundDate(event.target.value); setNewRoundDeadline(event.target.value ? event.target.value + 'T12:00' : ''); }} disabled={Boolean(busy)} className="min-h-11" /></div>
           <div><label htmlFor="new-round-deadline" className="mb-2 block text-sm font-medium">Attendance deadline</label><Input id="new-round-deadline" type="datetime-local" required value={newRoundDeadline} onChange={event => setNewRoundDeadline(event.target.value)} disabled={Boolean(busy)} aria-describedby="deadline-timezone" className="min-h-11" /><p id="deadline-timezone" className="mt-2 text-xs text-muted-foreground">Central time. The suggested noon cutoff leaves time to confirm groups before the first tee time.</p></div>
-          <div><label htmlFor="new-round-game" className="mb-2 block text-sm font-medium">Game</label><select id="new-round-game" className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={newRoundTeamType} onChange={event => setNewRoundTeamType(event.target.value)} disabled={Boolean(busy)}><option value="individual">Individual stroke play</option><option value="2-person">2-person scramble</option><option value="4-person">4-person scramble</option></select></div>
-          <p className="rounded-lg bg-cream-200/60 p-3 text-xs leading-relaxed text-muted-foreground">Front nine course settings · Automated scoring currently uses the verified front-nine handicap settings.</p>
+          <GameSelect id="new-round-game" game={newGame} onChange={setNewGame} disabled={Boolean(busy)} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={Boolean(busy)}>Go back</Button></DialogClose><Button type="submit" disabled={Boolean(busy)}>{busy === 'create' && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy === 'create' ? 'Adding…' : 'Add round'}</Button></DialogFooter>
         </form>
@@ -217,7 +225,7 @@ export default function CommissionerPage() {
     {!week ? <Card className="rounded-2xl shadow-none"><CardContent className="space-y-3 p-6"><CalendarDays className="size-7 text-muted-foreground" /><h2 className="font-serif text-2xl">No rounds yet</h2><p className="text-sm text-muted-foreground">Add the next season’s rounds during league setup to start building tee sheets.</p></CardContent></Card> : <>
       <section aria-labelledby="round-heading" className="rounded-2xl bg-forest-950 p-5 text-cream-100 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><p className="text-xs font-medium uppercase tracking-[0.18em] text-cream-200/65">The round</p><h2 id="round-heading" className="mt-2 font-serif text-3xl">{shortDate(week.date)}</h2><p className="mt-2 text-sm text-cream-200/80">{game.gameName || game.name || 'League round'} · {week.nineHoles === 'back' ? 'Back nine' : 'Front nine'}</p></div>
+          <div><p className="text-xs font-medium uppercase tracking-[0.18em] text-cream-200/65">The round</p><h2 id="round-heading" className="mt-2 font-serif text-3xl">{shortDate(week.date)}</h2><p className="mt-2 text-sm text-cream-200/80">{publishedGame.gameName || publishedGame.name || 'League round'} · {week.nineHoles === 'back' ? 'Back nine' : 'Front nine'}</p></div>
           <Badge variant="outline" className="rounded-full border-cream-200/25 px-3 py-1 text-cream-100">{status}</Badge>
         </div>
         <div className="mt-5 border-t border-white/15 pt-4"><label htmlFor="commissioner-round" className="mb-2 block text-xs font-medium text-cream-200/80">Choose a round</label><select id="commissioner-round" className="min-h-11 w-full rounded-lg border border-white/25 bg-forest-900 px-3 py-2 text-sm text-cream-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" value={weekKey} disabled={Boolean(busy)} onChange={event => {
@@ -234,6 +242,8 @@ export default function CommissionerPage() {
       {readOnly ? <div className="rounded-xl border bg-cream-200/60 px-4 py-4 text-sm leading-relaxed text-muted-foreground">{cancelled ? 'This round is cancelled. Its tee sheet is shown for reference.' : finalized ? 'This round is finalized. Assignments are locked to preserve the results.' : 'This archived round is read-only. Its existing schedule and results are preserved.'}</div> : <Card className="rounded-2xl shadow-none">
         <CardHeader className="p-5 pb-3 sm:p-6 sm:pb-3"><CardTitle className="flex items-center gap-2 text-base"><Shuffle className="size-4" aria-hidden="true" />Build the tee sheet</CardTitle></CardHeader>
         <CardContent className="space-y-4 p-5 pt-0 sm:p-6 sm:pt-0">
+          <GameSelect id="draft-game" game={selectedGame} disabled={controlsDisabled} onChange={next => { setChoice(next); saveDraft(null); setNotice('Generate and publish a new tee sheet to apply these rules.'); }} />
+          {selectedGame.format === 'championship' && <p className="text-xs leading-5">Flights freeze when you publish the first Championship tee sheet. This season’s pre-Championship winnings must be recorded first.</p>}
           <p className="text-sm leading-relaxed text-muted-foreground">Use player availability and attendance to mix groups and reduce repeat partners. Review the draft, then make it visible to players.</p>
           {(roundScores.length > 0 || live.cards.length > 0) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Scoring has started. Scheduling is locked so cards stay attached to the correct players.</p>}
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -248,6 +258,8 @@ export default function CommissionerPage() {
       {hasUnresolvedDraft && <p className="text-sm">Ask affected players to update their <Link to="/schedule" className="underline">tee-time availability</Link>, then regenerate the draft. Check the <a href="#round-attendance" className="underline">attendance list</a> for absences before publishing.</p>}
       {draft?.warnings?.length > 0 && <Alert className="border-amber-200 bg-amber-50 text-amber-950"><AlertCircle className="size-4" /><AlertTitle>Review before publishing</AlertTitle><AlertDescription><ul className="mt-2 list-disc space-y-2 pl-4">{draft.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></AlertDescription></Alert>}
 
+      {game.matches && <CupSetup matches={game.matches} name={playerName}
+        onChange={draft && !controlsDisabled ? matches => saveDraft({ ...draft, game: { ...game, matches } }) : null} />}
       <section aria-labelledby="tee-sheet-heading" className="space-y-3">
         <div className="flex items-center justify-between gap-3"><h2 id="tee-sheet-heading" className="font-serif text-2xl text-forest-950">{draft ? 'Draft tee sheet' : 'Tee sheet'}</h2><span className="text-xs text-muted-foreground">{teeSheet.filter(slot => slot.players?.length).length} groups</span></div>
         {!assignedIds.length ? <div className="rounded-xl border border-dashed p-7 text-center"><Flag className="mx-auto mb-3 size-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">{cancelled ? 'No assignments for this cancelled round.' : 'Your tee sheet will appear here.'}</p></div> : <div className="grid gap-3 sm:grid-cols-2">{teeSheet.filter(slot => slot.players?.length).map((slot, slotIndex) => {
@@ -258,7 +270,7 @@ export default function CommissionerPage() {
       </section>
 
       {draft && !readOnly && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-        <p className="text-sm">{hasUnresolvedDraft ? 'Resolve the assignments above before publishing.' : 'Review all groups and changes before making this tee sheet visible.'}</p>
+        <p className="text-sm">{hasUnresolvedDraft ? 'Resolve the assignments above before publishing.' : `${game.gameName} · ${game.nineHoles} nine`}</p>
         <Button onClick={week.status === 'published' ? () => setPublishOpen(true) : handlePublish} disabled={controlsDisabled || hasUnresolvedDraft || !assignedIds.length}><Send aria-hidden="true" />{busy === 'publish' ? 'Publishing…' : week.status === 'published' ? 'Review changes' : 'Publish tee sheet'}</Button>
       </div>}
       <Dialog open={publishOpen} onOpenChange={open => { if (!busy) setPublishOpen(open); }}>
@@ -272,6 +284,11 @@ export default function CommissionerPage() {
         <h2 className="font-serif text-2xl">Attendance and scores</h2>
         {week.attendanceDeadline && <p className="text-sm">Attendance cutoff · {new Date(week.attendanceDeadline).toLocaleString('en-US', { timeZone: 'America/Chicago', timeZoneName: 'short' })}</p>}
         <Card className="rounded-xl shadow-none"><CardContent className="divide-y px-5 py-1">
+          {late && <div className="space-y-2 py-4 text-sm"><strong>Late entry · Commissioner only</strong>
+            <p>Player scoring closed at 8 PM Central. Enter any missing cards below.</p>
+            {assignedIds.filter(id => !live.scores.some(s => sameId(s.player_id,id))).map(id => <Link className="block py-2 underline" key={id} to={`/round/${week.id}?player=${id}`}>Enter for {playerName(id)}</Link>)}
+          </div>}
+          {game.format && !cancelled && week.status !== 'draft' && <Link className="block py-4 text-sm underline" to={`/results?week=${week.id}`}>Results and flags</Link>}
           {[['Confirmed available', playingIds], ['Sitting out', absentIds], ['No response recorded', waitingIds], ...(scoringOpen ? [['In progress', [...activeIds]], ['Submitted', [...scoredIds]], ['Not started', waitingForScore]] : scoredIds.size ? [['Submitted', [...scoredIds]]] : [])].map(([label, ids]) => <details key={label} className="py-3"><summary className="min-h-11 cursor-pointer content-center text-sm font-medium">{label} · {ids.length}</summary><ul className="space-y-2 pb-3 pt-2 text-sm">{ids.map(id => <li key={id}>{playerName(id)}</li>)}</ul></details>)}
           {!scoringOpen && week.status === 'published' && week.date > chicagoToday() && <p className="py-3 text-sm">Scoring opens {shortDate(week.date)}.</p>}
         </CardContent></Card>
