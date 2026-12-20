@@ -35,6 +35,7 @@ export default function RegistrationList() {
   }
   const rows = report?.rows || [];
   const paid = type => rows.filter(row => row.status === 'paid' && row.registration_type === type).length;
+  const unfinished = rows.filter(row => row.status === 'paid' && !row.profile_complete);
   const missing = rows.filter(r => !r.ready);
   const ready = rows.filter(r => r.ready && r.status === 'unpaid').length;
 
@@ -47,11 +48,14 @@ export default function RegistrationList() {
     {report && <>
       <p className="font-semibold">{report.mode === 'test' ? 'Test mode · No real spots reserved' : 'Live mode'} · {report.enabled ? 'Open' : 'Closed'}</p>
       <p>{paid('full-time')} of 48 full-time members paid · {paid('substitute')} substitutes paid</p>
+      {report.mode === 'live' && unfinished.length > 0 && <p className="rounded-lg bg-cream-200 p-3">
+        Paid, profile still needed · {unfinished.map(r=>r.name).join(', ')}
+      </p>}
       {missing.length > 0 && <p className="rounded-lg bg-amber-100 p-3">Check the roster email for {missing.map(r=>r.name).join(', ')}. They’re excluded from the export.</p>}
       <details>
         <summary className="cursor-pointer py-2 font-semibold">View all {rows.length} players</summary>
         <ul className="divide-y">{rows.map((row,i) => <li className="flex flex-wrap justify-between gap-2 py-3" key={i}>
-          <span>{row.name}</span><span>{row.registration_type || 'No selection'} · {row.status.replaceAll('_',' ')}</span>
+          <span>{row.name}</span><span>{row.registration_type || 'No selection'} · {row.status.replaceAll('_',' ')}{row.profile_complete && ' · profile complete'}</span>
         </li>)}</ul>
       </details>
       <p>Use the private CSV for a mail merge. Put each player’s RegistrationLink behind one button. Keep the file private. Downloading sends no email.</p>

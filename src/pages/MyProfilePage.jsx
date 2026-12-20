@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Flag, UserRound } from 'lucide-react';
 import { useLeague } from '../LeagueContext';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
+import SeasonReview from '../components/SeasonReview';
 import PlayerAccountGate from '../components/PlayerAccountGate';
 import { Card, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -12,19 +13,21 @@ import { formatMoney } from '../lib/ledger';
 
 export default function MyProfilePage() {
   const session = usePlayerSession();
-  return <PlayerAccountGate>{session.user && session.playerId != null ? <ProfileContent /> : null}</PlayerAccountGate>;
+  return <PlayerAccountGate>{session.user && session.playerId != null ? <ProfileContent key={session.user.id} /> : null}</PlayerAccountGate>;
 }
 
 function ProfileContent() {
   const { playerId, profile, user } = usePlayerSession();
-  const { players = [], playerScores = [], weeks = [], weeklyGames = [], isLoading, dataError, getPayoutLabel } = useLeague();
+  const [editing, setEditing] = React.useState(false);
+  const [saved, setSaved] = React.useState(false);
+  const { refreshData, players = [], playerScores = [], weeks = [], weeklyGames = [], isLoading, dataError, getPayoutLabel } = useLeague();
   const player = players.find(item => String(item.id) === String(playerId));
   const name = player?.name || profile?.name || 'My profile';
   const results = summarizePlayerResults({ playerId, scores: playerScores, weeks, games: weeklyGames });
   const awards = summarizePlayerAwards(player, weeks, getPayoutLabel);
   const awardPeriods = Object.keys(player?.weeklyMoney ?? {}).map(weekId => ({ date: weeks.find(week => String(week.id) === weekId)?.date }));
   const periods = historyPeriods([...results.rounds, ...awardPeriods]);
-  const rawHandicap = player?.handicap;
+  const rawHandicap = profile.season?.handicap ?? player?.handicap;
   const handicap = ['number', 'string'].includes(typeof rawHandicap) && String(rawHandicap).trim() && Number.isFinite(Number(rawHandicap)) ? Number(rawHandicap) : null;
   const seasonRows = periods.map(period => ({
     period,
@@ -32,11 +35,23 @@ function ProfileContent() {
     awards: summarizePlayerAwards(player, weeks, getPayoutLabel, { period }),
   }));
 
+  if (profile.season && (!profile.season.complete || editing)) {
+    return <SeasonReview onDone={(success=true) => {
+      setEditing(false);
+      setSaved(success);
+      if (success) refreshData({background:true});
+      window.scrollTo(0,0);
+    }}/>;
+  }
   return <div className="mx-auto max-w-5xl space-y-6">
     <header className="flex items-start justify-between gap-3"><div><p className="page-eyebrow">Your player account</p><h1 className="page-heading mt-1">My profile</h1><p className="mt-2 text-sm text-charcoal-600">Your handicap and playing history, together.</p></div><Button asChild variant="outline" className="h-11 shrink-0 rounded-full px-3 text-xs sm:px-4"><Link to="/"><ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />My week</Link></Button></header>
+    {profile.season?.complete && <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <p role="status" className="font-semibold">{saved ? 'Profile and tee times saved for 2027.' : '2027 profile complete'}</p>
+      <Button variant="outline" onClick={()=>setEditing(true)}>Edit 2027 profile</Button>
+    </Card>}
     {isLoading ? <Card><CardContent className="p-6 text-sm text-charcoal-600" role="status">Loading your profile…</CardContent></Card> : dataError || !player ? <Card><CardContent className="p-6 text-sm leading-relaxed text-charcoal-600">Your player records are temporarily unavailable. Reload the league to see your complete profile.</CardContent></Card> : <>
       <Card className="overflow-hidden rounded-2xl border-forest-950 bg-forest-950 text-cream-100 shadow-sm"><CardContent className="p-5 sm:p-6">
-        <div className="flex items-start gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/20"><UserRound className="size-5" aria-hidden="true" /></span><div className="min-w-0"><h2 className="font-display text-2xl font-semibold leading-tight">{name}</h2><p className="mt-1 break-all text-xs leading-relaxed text-cream-100/75">{profile?.email || user?.email}</p></div></div>
+        <div className="flex items-start gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/20">{profile.season?.photo ? <img className="size-11 rounded-full" alt="" src={'data:image/jpeg;base64,'+profile.season.photo} /> : <UserRound className="size-5" aria-hidden="true" />}</span><div className="min-w-0"><h2 className="font-display text-2xl font-semibold leading-tight">{name}</h2><p className="mt-1 break-all text-xs leading-relaxed text-cream-100/75">{profile?.email || user?.email}</p></div></div>
         <div className="mt-5 flex items-end justify-between gap-4 border-t border-white/15 pt-5"><div><p className="text-sm text-cream-100/80">Current handicap index</p><p className="mt-1 text-xs text-cream-100/65">18-hole index recorded by the league</p></div><p className="shrink-0 font-display text-4xl font-semibold tabular-nums">{handicap == null ? '—' : handicap.toFixed(1)}</p></div>
         <p className="mt-3 text-xs leading-relaxed text-cream-100/70">{handicap == null ? 'Your commissioner hasn’t recorded a handicap yet.' : 'Round results keep the handicap used on the day. This current index doesn’t change past scores.'}</p>
       </CardContent></Card>

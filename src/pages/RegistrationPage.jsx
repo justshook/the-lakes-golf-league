@@ -137,7 +137,7 @@ function MembershipSummary({ membership, busy, onCheckout }) {
 function Reservation({ returned, demoFull }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, isDemo } = usePlayerSession();
+  const { profile, isDemo, loadRegistrationProfile } = usePlayerSession();
   const [data, setData] = useState(isDemo ? { eligible: true, enabled: true, status: 'unpaid', available: demoFull ? 0 : 17, prior_type: 'full-time' } : null);
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -168,6 +168,11 @@ function Reservation({ returned, demoFull }) {
   const suggested = data?.prior_type === 'full-time' && !data.available ? '' : data?.prior_type;
   const membership = resume ? data.membership : confirming ? selection.membership : choice || suggested;
   const paid = data?.status === 'paid';
+  useEffect(() => {
+    if (paid && data?.mode !== 'test' && !profile.season) {
+      loadRegistrationProfile().catch(cause => setError(cause.message));
+    }
+  }, [paid, data?.mode, profile.season, loadRegistrationProfile, revision]);
   const waiting = data?.status === 'pending' || (returned === 'returned' && (resume || data?.status === 'unpaid'));
   const review = ['disputed', 'refunded', 'partially_refunded'].includes(data?.status);
   const test = data?.mode === 'test' && (data?.enabled || paid);
@@ -219,7 +224,11 @@ function Reservation({ returned, demoFull }) {
           <h2 className="font-display text-2xl font-semibold">{labels[data.membership]} · 2027</h2>
           <p>{profile.name}, your $20 non-refundable membership deposit is confirmed. {data.membership === 'full-time' && 'We’ll email you separately about league dues.'}</p>
           <LeagueReceipt details={data.leagueReceipt} player={profile.name} membership={labels[data.membership]} test={test} stripeReceipt={receipt} />
-          <Button asChild className="w-full text-base"><Link to="/">Go to My Week <ArrowRight /></Link></Button>
+          {test || profile.season?.complete
+            ? <Button asChild className="w-full text-base"><Link to="/">Go to My Week <ArrowRight /></Link></Button>
+            : <><p>Finish your 2027 profile to get ready for the season. Confirm your contact details, add a photo, choose tee times and check your handicap.</p>
+              {profile.season ? <Button asChild className="w-full text-base"><Link to="/profile">Finish my profile <ArrowRight /></Link></Button>
+                : !error && <p role="status">Loading your profile…</p>}</>}
         </> : waiting ? <>
           <h2 className="font-display text-2xl font-semibold">Checking your payment</h2>
           <p>Please don’t pay again. Your spot is confirmed once Stripe verifies the payment.</p>

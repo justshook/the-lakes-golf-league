@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <h1 className="page-heading">Privacy policy</h1>
       <p className="mt-2 text-sm">League schedules and sporting profiles are public. Account contact information and payment details are private.</p>
       <a href="mailto:ahlakesgolf@gmail.com" className="inline-flex min-h-11 items-center text-sm underline">Contact the commissioner</a>
-      <p className="text-sm leading-6 text-charcoal-600">Updated December 19, 2026. This page explains how the Lakes League app uses information to run the league, connect player accounts, and record payments.</p>
+      <p className="text-sm leading-6 text-charcoal-600">Updated December 20, 2026. This page explains how the Lakes League app uses information to run the league, connect player accounts, and record payments.</p>
     </header>
     <Card className="content-card">
       <CardHeader className="flex-row items-center gap-3 pb-2">
@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       </CardHeader>
       <CardContent className="space-y-4 pt-3 text-sm leading-7 text-charcoal-600">
         <p>The public league pages show player names, handicaps, league membership type, recurring tee-time availability, published schedules and teams, scores, standings, and recorded prize awards. These sporting records support scheduling and the league’s playing history.</p>
-        <p>Player email addresses and phone numbers, account-to-player links, individual attendance responses, and payment history are kept behind account access controls. Players can access their own private records, and authorized commissioners can access the records needed to administer the league. The stored preference records are private; the recurring tee-time availability they contain is also included in the public roster.</p>
+        <p>Player email addresses, phone numbers, profile photos, handicap IDs, account-to-player links, individual attendance responses, and payment history are kept behind account access controls. Players can access their own private records, and authorized commissioners can access the records needed to administer the league. The stored preference records are private; the recurring tee-time availability they contain is also included in the public roster.</p>
       </CardContent>
     </Card>
     <Card className="content-card">

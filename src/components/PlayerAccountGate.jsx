@@ -22,6 +22,9 @@ export default function PlayerAccountGate({ children }) {
       {user?.email && <p className="break-all text-xs text-charcoal-600">Signed in as {user.email}</p>}
       {retryError && <p role="alert" className="text-sm text-destructive">{retryError}</p>}
       {user ? <div className="flex flex-wrap gap-2"><Button onClick={retry} className="rounded-full"><RefreshCw className="mr-2 size-4" />Check again</Button><Button variant="outline" className="rounded-full" onClick={() => signOut().catch(e => setRetryError(e.message))}>Use another account</Button></div> : <Button asChild className="w-full rounded-full bg-cta-500 text-forest-950 hover:bg-cta-400"><Link to={loginUrl}>Sign in to your league<ArrowRight className="ml-2 size-4" /></Link></Button>}
+      {!user && location.pathname === '/' && <Button asChild variant="outline" className="w-full">
+        <Link to="/join">2027 returning player registration</Link>
+      </Button>}
       {configured === false && <p className="text-xs leading-5 text-charcoal-600">Player sign-in is being set up. Your commissioner will let you know when it’s ready.</p>}
       <Link to="/league" className="inline-flex min-h-11 items-center text-sm font-medium text-forest-900">View the league schedule <ArrowRight className="ml-2 size-4" /></Link>
     </CardContent></Card>

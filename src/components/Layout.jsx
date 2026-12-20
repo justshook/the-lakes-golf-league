@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
+import { Navigate, NavLink, Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Flag, Trophy, Wallet, UsersRound, LogOut, Settings2, LoaderCircle } from 'lucide-react';
 import { useLeague } from '../LeagueContext';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
@@ -50,7 +50,7 @@ export default function Layout() {
   const isScorecard = location.pathname.startsWith('/round/');
   const legacyPage = ['/rules', '/admin/manage'].some(path => location.pathname === path || location.pathname.startsWith(`${path}/`));
   const activeTab = searchParams.get('tab') || 'week';
-  const joining = location.pathname === '/join' || (location.pathname === '/account/password' && searchParams.get('next') === '/join');
+  const joining = (location.pathname === '/profile' && profile?.season?.complete === false) || location.pathname === '/join' || (location.pathname === '/account/password' && searchParams.get('next') === '/join');
   const accountPage = ['/join', '/login', '/account/password', '/account/setup', '/privacy'].includes(location.pathname);
   const name = profile?.name || profile?.display_name || user?.email?.split('@')[0] || 'Player';
   const initials = name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
@@ -58,6 +58,11 @@ export default function Layout() {
     setSignOutError('');
     try { await signOut(); setAccountOpen(false); } catch { setSignOutError('We couldn’t sign you out. Please try again.'); }
   };
+
+  if (profile?.season?.complete === false && !accountPage && location.pathname !== '/profile'
+      && !(isAdmin && location.pathname.startsWith('/admin'))) {
+    return <Navigate replace to="/profile" />;
+  }
 
   return (
     <div className={cn('min-h-dvh pb-24 lg:pb-0', legacyPage ? 'bg-forest-950' : 'bg-background')}>
@@ -75,7 +80,9 @@ export default function Layout() {
           <div className="flex items-center gap-2">
             {!joining && isAdmin && <Button asChild variant="ghost" size="icon" className="rounded-full text-cream-100 hover:bg-white/10 hover:text-white"><Link to="/admin" aria-label="Commissioner dashboard"><Settings2 className="size-5" /></Link></Button>}
             {user ? <>
-              <button aria-label={`Open account for ${name}`} onClick={() => setAccountOpen(true)} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-cream-200 text-xs font-bold text-forest-950">{initials}</button>
+              <button aria-label={`Open account for ${name}`} onClick={() => setAccountOpen(true)} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-cream-200 text-xs font-bold text-forest-950">{profile?.season?.photo
+                ? <img alt="" className="size-11 rounded-full" src={'data:image/jpeg;base64,'+profile.season.photo} />
+                : initials}</button>
               <Button variant="ghost" size="icon" className="hidden rounded-full text-cream-200 hover:bg-white/10 hover:text-white sm:inline-flex" onClick={handleSignOut} aria-label="Sign out"><LogOut className="size-4" /></Button>
             </> : !joining && <Button asChild variant="secondary" className="rounded-full px-5 text-xs"><Link to={"/login?" + new URLSearchParams({ next: location.pathname + location.search + location.hash })}>Sign in</Link></Button>}
           </div>

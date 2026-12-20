@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { MailCheck, KeyRound } from 'lucide-react';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { rememberAuthDestination } from '../lib/auth-callback';
@@ -64,6 +64,7 @@ export default function RegistrationLogin({ hint }) {
         </Button>
       <p className="text-center text-charcoal-600">Sign in with your Google account.</p>
     </>}
+    <Link to="/login?next=%2Fjoin" className="flex min-h-11 items-center justify-center text-center font-semibold underline">Sign in with an existing password</Link>
     {!session.configured && <p role="alert">Sign-in isn’t ready yet. Please contact the commissioner.</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {pending && <p role="status">One moment…</p>}
