@@ -1,3 +1,5 @@
+import RegistrationReview from '../components/RegistrationReview';
+import RegistrationList from '../components/RegistrationList';
 import CommissionerLedger from '../components/CommissionerLedger';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -41,7 +43,7 @@ function AccessCard({ title, children, signIn = false }) {
 export default function CommissionerPage() {
   const { user, isAdmin, loading, configured, isDemo } = usePlayerSession();
   const {
-    players = [], weeks = [], playerScores = [], selectedWeek, setSelectedWeek,
+    playersForRound, players = [], weeks = [], playerScores = [], selectedWeek, setSelectedWeek,
     getGameForWeek, isLoading, dataError, generateDraft, publishDraft, cancelRound, createRound, refreshData,
     formatDate, formatShortDate, attendanceRows = [],
   } = useLeague();
@@ -82,10 +84,11 @@ export default function CommissionerPage() {
   const assignedIds = [...new Set(teeSheet.flatMap(slot => slot.players || []).map(String))];
   const roundScores = playerScores.filter(score => sameId(score.week_id ?? score.weekId, week?.id));
   const scoredIds = new Set(roundScores.map(score => String(score.player_id ?? score.playerId)));
-  const attendanceForRound = attendanceRows.filter(row => sameId(row.week_id ?? row.weekId, week?.id));
+  const roster = playersForRound?.(week) || players;
+  const attendanceForRound = attendanceRows.filter(row => roster.some(p => sameId(p.id,row.player_id ?? row.playerId)) && sameId(row.week_id ?? row.weekId, week?.id));
   const responded = new Set(attendanceForRound.map(row => String(row.player_id ?? row.playerId)));
   const playingIds = attendanceForRound.filter(row => row.status === 'in').map(row => String(row.player_id ?? row.playerId));
-  const waitingIds = players.filter(player => !responded.has(String(player.id)) && player.type === 'full-time').map(player => String(player.id));
+  const waitingIds = roster.filter(player => !responded.has(String(player.id)) && player.type === 'full-time').map(player => String(player.id));
   const activeIds = new Set(live.cards.filter(card => !card.submitted_at).flatMap(card => card.member_ids.map(String)));
   const waitingForScore = assignedIds.filter(id => !scoredIds.has(id) && !activeIds.has(id));
   const absentIds = [...new Set(attendanceRows
@@ -280,6 +283,8 @@ export default function CommissionerPage() {
         <DialogContent><DialogHeader><DialogTitle>Cancel the {shortDate(week.date)} round?</DialogTitle><DialogDescription className="pt-2 leading-relaxed">Players will see this round marked cancelled. This action does not issue refunds or send messages.</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter className="gap-2"><DialogClose asChild><Button variant="outline" disabled={Boolean(busy)}>Keep round</Button></DialogClose><Button variant="destructive" disabled={Boolean(busy)} onClick={handleCancel}>{busy === 'cancel' && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy === 'cancel' ? 'Cancelling…' : 'Cancel round'}</Button></DialogFooter></DialogContent>
       </Dialog>
     </>}
+    {!isDemo && <RegistrationReview onDecision={() => refreshData({ background: true })} />}
+    {!isDemo && <RegistrationList key={user.id} />}
     <CommissionerLedger />
   </div>;
 }

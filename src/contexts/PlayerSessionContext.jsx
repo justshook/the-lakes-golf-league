@@ -45,7 +45,7 @@ function demoAccount() {
 }
 
 export function PlayerSessionProvider({ children }) {
-  const [account, setAccount] = useState(() => isDemoMode ? demoAccount() : emptyAccount);
+  const [account, setAccount] = useState(() => isDemoMode && window.location.pathname !== '/join' ? demoAccount() : emptyAccount);
   const [loading, setLoading] = useState(!isDemoMode && supabaseConfigured);
   const [authLoading, setAuthLoading] = useState(!isDemoMode && supabaseConfigured);
   const [error, setError] = useState(null);
@@ -130,11 +130,11 @@ export function PlayerSessionProvider({ children }) {
     await sendSignInLink(supabase, email, window.location.origin);
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async options => {
     setError(null);
     if (isDemoMode) { const next = demoAccount(); setAccount(next); return { user: next.user, session: { user: next.user } }; }
     if (!googleEnabled) throw new Error('Google sign-in is being set up. Use your email to sign in.');
-    return startGoogleSignIn(supabase, window.location.origin);
+    return startGoogleSignIn(supabase, window.location.origin, options);
   };
 
   const signInWithPassword = async (email, password) => {
@@ -161,10 +161,10 @@ export function PlayerSessionProvider({ children }) {
     return sendPasswordReset(supabase, email, window.location.origin);
   };
 
-  const requestPasswordSetup = async email => {
+  const requestPasswordSetup = async (email, registration) => {
     setError(null);
     if (isDemoMode) return { demo: true };
-    return sendPasswordSetupLink(supabase, email, window.location.origin);
+    return sendPasswordSetupLink(supabase, email, window.location.origin, registration);
   };
 
   const updatePassword = async password => {
@@ -207,6 +207,37 @@ export function PlayerSessionProvider({ children }) {
     return saved;
   };
 
+  const loadRegistrationProfile = useCallback(async () => {
+    if (isDemoMode) {
+      setAccount(current => current.profile && !current.profile.season ? {
+        ...current, profile: { ...current.profile, season: {
+          email: current.user.email, phone: '312-555-0123', handicap_id: '1234567',
+          handicap: current.profile.handicap, complete: false,
+        } },
+      } : current);
+      return;
+    }
+    const actor = account.user?.id;
+    const { data, error } = await supabase.rpc('claim_league_player');
+    if (error || !data?.season) throw new Error('Your deposit is confirmed. Reload to finish your profile.');
+    setAccount(current => current.user?.id === actor ? { ...current, profile: data } : current);
+  }, [account.user?.id]);
+
+  async function saveSeason(details) {
+    const { availability, ...fields } = details;
+    let season = { ...fields, complete: true };
+    if (!isDemoMode) {
+      const params = Object.fromEntries(Object.entries(details).map(([key,value]) => ['p_'+key,value]));
+      const { data, error } = await supabase.rpc('save_season_profile',params);
+      if (error || !data?.complete) {
+        throw new Error(error?.code === '22023' ? error.message : 'Your profile couldn’t be saved. Please try again or contact the commissioner.');
+      }
+      season = data;
+    }
+    setAccount(current => current.user?.id === account.user.id
+      ? { ...current, availability, profile: { ...current.profile, season } } : current);
+  }
+
   const updateDemoRound = round => {
     if (!isDemoMode) throw new Error('Demo changes are unavailable on the live league.');
     const id = String(round.week_id ?? round.id);
@@ -227,7 +258,7 @@ export function PlayerSessionProvider({ children }) {
     passwordRecovery, setupRequired: passwordRecovery, beginPasswordRecovery, completePasswordRecovery,
     signIn, signInWithGoogle, signInWithPassword, signUpWithPassword, signUp: signUpWithPassword,
     requestPasswordReset, requestPasswordSetup, updatePassword,
-    signOut, refreshProfile, updateAttendance, updateDemoRound,
+    signOut, refreshProfile, updateAttendance, updateDemoRound, loadRegistrationProfile, saveSeason,
     saveAttendance: ({ weekId, status }) => updateAttendance(weekId, status), saveAvailability,
   }}>{children}</PlayerSessionContext.Provider>;
 }

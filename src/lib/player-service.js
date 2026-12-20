@@ -49,11 +49,12 @@ export function validateNewPassword(password) {
   return password;
 }
 
-export function authCallbackUrl(origin, { passwordSetup = false } = {}) {
+export function authCallbackUrl(origin, { passwordSetup = false, registration = false } = {}) {
   const base = new URL(origin);
   if (!['https:', 'http:'].includes(base.protocol)) throw new Error('Sign-in requires a valid website address.');
   const callback = new URL('/auth/callback', base.origin);
   if (passwordSetup) callback.searchParams.set('next', '/account/password');
+  if (registration) callback.searchParams.set(passwordSetup ? 'returnTo' : 'next', '/join');
   return callback.toString();
 }
 
@@ -64,19 +65,19 @@ export async function sendSignInLink(client, email, origin) {
   }));
 }
 
-export async function sendPasswordSetupLink(client, email, origin) {
+export async function sendPasswordSetupLink(client, email, origin, registration = false) {
   // An existing roster entry is not necessarily an Auth account yet. Verified
   // first-time setup may create that identity; the database still owns linking.
   return unwrap(await requireClient(client).auth.signInWithOtp({
     email: normalizeEmail(email),
-    options: { shouldCreateUser: true, emailRedirectTo: authCallbackUrl(origin, { passwordSetup: true }) },
+    options: { shouldCreateUser: true, emailRedirectTo: authCallbackUrl(origin, { passwordSetup: true, registration }) },
   }));
 }
 
-export async function startGoogleSignIn(client, origin) {
+export async function startGoogleSignIn(client, origin, { registration = false, email } = {}) {
   return unwrap(await requireClient(client).auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: authCallbackUrl(origin), queryParams: { prompt: 'select_account' } },
+    options: { redirectTo: authCallbackUrl(origin, { registration }), queryParams: { prompt: 'select_account', ...(email ? { login_hint: normalizeEmail(email) } : {}) } },
   }));
 }
 
@@ -146,6 +147,7 @@ export async function setPlayerAttendance(client, weekId, status) {
 export async function setPlayerAvailability(client, times) {
   if (!Array.isArray(times)) throw new Error('Choose your available tee times.');
   const availability = [...new Set(times)];
+  if (availability.length < 5) throw new Error('Select at least 5 different tee times.');
   return unwrap(await requireClient(client).rpc('set_league_availability', { p_availability: availability }));
 }
 

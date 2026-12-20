@@ -58,6 +58,12 @@ export function LeagueProvider({ children }) {
       if (errors.length) throw errors[0].error;
       const rows = Object.fromEntries(tables.map((table, i) => [table, results[i].data]));
       const next = blank();
+      if (session.isAdmin) {
+        const membership = await supabase.rpc('schedule_members_2027');
+        if (generation.current !== request) return;
+        if (membership.error) throw membership.error;
+        next.members2027 = membership.data;
+      }
       next.playerScores = rows.player_scores;
       next.players = rows.league_public_players.map(row => {
         const awards = rows.player_money.filter(m => same(m.player_id, row.id));
@@ -114,13 +120,20 @@ export function LeagueProvider({ children }) {
   const getGameForWeek = id => state.weeklyGames.find(g => same(g.weekId, id));
   const attendanceRows = [...state.attendanceRows.filter(row => !same(row.player_id, session.playerId)), ...Object.values(session.attendance || {})];
   const effectivePlayers = state.players.map(player => same(player.id, session.playerId) ? { ...player, availability: session.availability } : player);
+  const playersForRound = week => !isDemoMode && week?.date?.startsWith('2027-')
+    ? effectivePlayers.flatMap(player => {
+        const type = state.members2027?.[player.id];
+        return type ? [{ ...player, type }] : [];
+      })
+    : effectivePlayers;
   const requireAdmin = () => { if (!session.isAdmin) throw new Error('Commissioner access is required.'); };
   const generateDraft = weekId => {
     requireAdmin();
     const week = state.weeks.find(w => same(w.id, weekId));
     if (!week || week.legacy || !['draft', 'published'].includes(week.status)) throw new Error('This round cannot be scheduled.');
     if (state.playerScores.some(score => same(score.week_id, weekId))) throw new Error('Scores are already recorded. This tee sheet is locked.');
-    return generateWeekSchedule({ weekId, players: effectivePlayers, weeks: state.weeks, weeklyGames: state.weeklyGames, teeTimes, game: getGameForWeek(weekId), attendance: attendanceRows, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER });
+    if (!playersForRound(week).length) throw new Error('No paid players for this season. Refresh after registration.');
+    return generateWeekSchedule({ weekId, players: playersForRound(week), weeks: state.weeks, weeklyGames: state.weeklyGames, teeTimes, game: getGameForWeek(weekId), attendance: attendanceRows, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER });
   };
 
   const publishDraft = async (weekId, draft) => {
@@ -129,7 +142,7 @@ export function LeagueProvider({ children }) {
     const game = getGameForWeek(weekId);
     if (!week || week.legacy || !['draft', 'published'].includes(week.status) || state.playerScores.some(s => same(s.week_id, weekId))) throw new Error('This round is locked.');
     if (!supported(game, week)) throw new Error('This round needs verified course and scoring rules before publishing.');
-    const check = validateTeeSheet({ teeSheet: draft.teeSheet, players: effectivePlayers, teeTimes, attendance: attendanceRows, weekId, game, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER });
+    const check = validateTeeSheet({ teeSheet: draft.teeSheet, players: playersForRound(week), teeTimes, attendance: attendanceRows, weekId, game, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER });
     if (!check.valid) throw new Error(check.errors.map(error => error.message).join(' '));
     if (draft.unscheduled?.length) throw new Error('Resolve unscheduled players before publishing.');
     const teams = getTeamsForWeek({ weekId, teeSheet: draft.teeSheet, game });
@@ -212,7 +225,7 @@ export function LeagueProvider({ children }) {
   const getTeammatesForWeek = (playerId, weekId) => getPlayerTeam({ playerId, weekId, teeSheet: state.weeks.find(w => same(w.id, weekId))?.teeSheet || [], game: getGameForWeek(weekId) });
   const getPayoutLabel = (_weekId, key) => moneyCategories.find(category => category.id === key)?.name || key;
 
-  return <LeagueContext.Provider value={{ ...state, attendanceRows, isLoading, dataError, selectedWeek, setSelectedWeek, playerFilter, setPlayerFilter, leaderboardView, setLeaderboardView, refreshData, generateDraft, publishDraft, createRound, cancelRound, submitScore, recordLedgerEntry, ledgerError,
+  return <LeagueContext.Provider value={{ ...state, playersForRound, attendanceRows, isLoading, dataError, selectedWeek, setSelectedWeek, playerFilter, setPlayerFilter, leaderboardView, setLeaderboardView, refreshData, generateDraft, publishDraft, createRound, cancelRound, submitScore, recordLedgerEntry, ledgerError,
     ledgerTrackingComplete: isDemoMode, getPlayerById, getGameForWeek, getTeamTypeForWeek: id => getGameForWeek(id)?.teamType || null, getTeammatesForWeek, getPayoutLabel, formatDate, formatShortDate,
     filteredPlayers: state.players.filter(p => playerFilter === 'all' || p.type === playerFilter), sortedByMoney: [...state.players].sort((a,b) => b.totalMoney - a.totalMoney), getPlayerFlight: id => flightAssignments[id] || null,
     recordDemoScores,

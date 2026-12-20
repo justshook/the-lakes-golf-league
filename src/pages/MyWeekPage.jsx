@@ -49,6 +49,7 @@ function MyWeekContent() {
 
   return <div className="mx-auto max-w-5xl space-y-6 sm:space-y-7">
     <h1 className="page-heading">My week</h1>
+    {!week && <Button asChild className="h-12 w-full text-base sm:w-auto"><Link to="/join">2027 registration <ArrowRight /></Link></Button>}
     {cancelled && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>{new Date(`${cancelled.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} is cancelled.</strong> {week ? 'The next scheduled round is below.' : 'No later round is scheduled yet.'} <Link className="underline" to="/schedule">View schedule</Link></div>}
     <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]">
       <div className="space-y-5">

@@ -5,6 +5,7 @@ import { LeagueProvider } from './LeagueContext';
 import Layout from './components/Layout';
 import AuthCallbackPage from './pages/AuthCallbackPage';
 import { hasAuthCallbackParameters, safeAuthDestination } from './lib/auth-callback';
+const RegistrationPage = lazy(() => import('./pages/RegistrationPage'));
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
 const MyProfilePage = lazy(() => import('./pages/MyProfilePage'));
 const MyWeekPage = lazy(() => import('./pages/MyWeekPage'));
@@ -33,6 +34,9 @@ function AuthRoutes() {
   if (hasAuthCallbackParameters(location.search, location.hash) || ['/auth/callback', '/auth/confirm'].includes(location.pathname)) return <AuthCallbackPage />;
   if (user && setupRequired && !['/account/password', '/account/setup'].includes(location.pathname)) return <Navigate to={'/account/password?' + new URLSearchParams({ next: safeAuthDestination(location.pathname === '/login' ? new URLSearchParams(location.search).get('next') : location.pathname + location.search + location.hash) })} replace />;
   return <LeagueProvider><Routes><Route element={<Layout />}>
+    <Route path="register" element={<Navigate to="/join" replace />} />
+    <Route path="registration/payment" element={<Navigate to="/join" replace />} />
+    <Route path="join" element={<RegistrationPage />} />
     <Route index element={<MyWeekPage />} />
     <Route path="my-week" element={<Navigate to={`/${location.search}${location.hash}`} replace />} />
     <Route path="schedule" element={<MySchedulePage />} />

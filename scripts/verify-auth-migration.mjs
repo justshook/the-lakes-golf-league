@@ -12,7 +12,7 @@ create table auth.users(id uuid primary key,email text,email_confirmed_at timest
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid; $$;
 grant usage on schema auth to anon,authenticated;
 grant execute on function auth.uid() to anon,authenticated;
-create table public.players(id integer primary key,name text,email text,phone text,handicap numeric default 0,availability jsonb default '[]'::jsonb,type text);
+create table public.players(id integer primary key,name text,email text,phone text,handicap numeric default 0,availability jsonb default '[]'::jsonb,type text,cdga_id text);
 create table public.player_scores(id serial primary key,player_id integer not null,week_id integer not null,gross_score integer not null,net_score integer not null,handicap_used integer not null,birdie_holes jsonb default '[]'::jsonb,eagle_holes jsonb default '[]'::jsonb,is_team_score boolean default false,created_at timestamptz default now(),unique(player_id,week_id));
 create table public.tee_sheets(id integer primary key,week_id integer,tee_sheet jsonb);
 create table public.player_money(id integer primary key,player_id integer,week_id integer,category text,amount numeric,unique(player_id,week_id,category));

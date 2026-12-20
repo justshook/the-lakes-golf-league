@@ -91,6 +91,16 @@ await ok(async()=>assert.equal((await rpc('league_payment_history',[two,null])).
 await role('postgres');
 await ok(async()=>assert.equal((await db.query("select count(*)::int n from public.league_ledger_entries where type='refund'")).rows[0].n,1));
 await ok(async()=>assert.equal((await db.query("select count(*)::int n from league_private.stripe_events where id='evt_over'")).rows[0].n,0));
+// Annual dues now require a confirmed full-time registration in the same mode.
+await role('service_role');
+await denied(()=>rpc('league_prepare_annual_checkout',[one,'acct_fixture',false,'lakes-dues-2027']),/Confirmed full-time/);
+for (const [user,live] of [[one,false],[two,false],[two,true]]) {
+  const deposit=await rpc('league_prepare_registration',[user,'acct_fixture',live,'full-time']);
+  await ok(()=>assert.equal(Number(deposit.amount_cents),2000));
+  await role('postgres');
+  await db.query("update league_private.stripe_orders set status='paid' where id=$1",[deposit.id]);
+  await role('service_role');
+}
 // Annual product is independent from prior balances and never assumes manual notes identify a season.
 await role('service_role');
 await denied(()=>rpc('league_prepare_annual_checkout',[one,'acct_fixture',false,'lakes-dues-2027']),/season reconciliation/);
