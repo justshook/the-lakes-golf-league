@@ -1,0 +1,21 @@
+.league-receipt > button { color: white; opacity: 1; }
+.league-receipt > button:hover { background: #ffffff24; }
+.league-receipt > button:focus-visible { outline-color: #f7dc8d; }
+.league-receipt dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8rem; padding-bottom: 0.5rem; }
+.league-receipt dt { flex-shrink: 0; }
+.league-receipt dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media print {
+  body:has(.league-receipt) > :not(.league-receipt), .league-receipt > button { display: none !important; }
+  body:has(.league-receipt) { overflow: visible !important; margin: 0 !important; }
+  .league-receipt {
+    position: static !important;
+    transform: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 1cm auto;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    break-inside: avoid;
+  }
+}

@@ -1,3 +1,4 @@
+import RegistrationList from '../components/RegistrationList';
 import CommissionerLedger from '../components/CommissionerLedger';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -280,6 +281,7 @@ export default function CommissionerPage() {
         <DialogContent><DialogHeader><DialogTitle>Cancel the {shortDate(week.date)} round?</DialogTitle><DialogDescription className="pt-2 leading-relaxed">Players will see this round marked cancelled. This action does not issue refunds or send messages.</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter className="gap-2"><DialogClose asChild><Button variant="outline" disabled={Boolean(busy)}>Keep round</Button></DialogClose><Button variant="destructive" disabled={Boolean(busy)} onClick={handleCancel}>{busy === 'cancel' && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy === 'cancel' ? 'Cancelling…' : 'Cancel round'}</Button></DialogFooter></DialogContent>
       </Dialog>
     </>}
+    {!isDemo && <RegistrationList key={user.id} />}
     <CommissionerLedger />
   </div>;
 }

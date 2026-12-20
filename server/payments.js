@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { DUES_PRODUCT } from '../src/lib/dues-product.js';
+import { DUES_PRODUCT, REGISTRATION } from '../src/lib/dues-product.js';
 import { CHECKOUT_RECONCILIATION_CODE, CHECKOUT_RECONCILIATION_MESSAGE } from '../src/lib/payment-errors.js';
 import { createClient } from '@supabase/supabase-js';
 
@@ -10,9 +10,12 @@ export class PaymentError extends Error {
 export function paymentConfig(env = process.env) {
   const mode = env.STRIPE_MODE || 'test';
   const enabled = env.LEAGUE_PAYMENTS_ENABLED === 'true';
+  const registrationEnabled = enabled && env.LEAGUE_REGISTRATION_ENABLED === 'true';
+  const duesEnabled = enabled && !registrationEnabled && env.LEAGUE_DUES_ENABLED === 'true';
   if (!['test', 'live'].includes(mode)) throw new PaymentError('Invalid payment configuration.', 503);
   if (mode === 'live' && env.STRIPE_LIVE_APPROVED !== 'true') throw new PaymentError('Live payments are not approved.', 503);
-  const result = { enabled, mode, livemode: mode === 'live', account: env.STRIPE_ACCOUNT_ID, origin: env.APP_ORIGIN,
+  const commissionerOnly = mode === 'live' && env.LEAGUE_REGISTRATION_AUDIENCE !== 'roster';
+  const result = { enabled, registrationEnabled, commissionerOnly, duesEnabled, mode, livemode: mode === 'live', account: env.STRIPE_ACCOUNT_ID, origin: env.APP_ORIGIN,
     key: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET };
   result.configured = Boolean(result.key && result.account && result.webhookSecret && result.origin);
   if (enabled || result.configured) {
@@ -32,7 +35,7 @@ export function getServices(env = process.env) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new PaymentError('Payment service is not configured.', 503);
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const stripe = config.configured ? new Stripe(config.key, { apiVersion: '2026-08-26.dahlia', maxNetworkRetries: 2, timeout: 20000 }) : null;
+  const stripe = config.configured ? new Stripe(config.key, { maxNetworkRetries: 2, timeout: 20000 }) : null;
   return { config, db, stripe };
 }
 
@@ -52,6 +55,8 @@ export async function rpc(db, name, args) {
     if (['requires reconciliation', 'require season reconciliation'].some(value => error.message?.includes(value))) {
       throw new PaymentError(CHECKOUT_RECONCILIATION_MESSAGE, 409, CHECKOUT_RECONCILIATION_CODE);
     }
+    if (error.message === 'Full-time spots unavailable.') throw new PaymentError('Full-time spots unavailable.', 409, 'full');
+    if (error.message === 'Membership already selected.') throw new PaymentError('Refresh registration.', 409, 'selected');
     const known = ['No payable balance', 'minimum 50 cents', 'Please wait', 'rate limit'];
     if (known.some(value => error.message?.includes(value))) throw new PaymentError(error.message, 409);
     throw new PaymentError('Payment reconciliation is temporarily unavailable. Please retry.', 503);
@@ -65,7 +70,7 @@ export async function assertAccount(stripe, config) {
 }
 
 export function requireOrigin(req, config) {
-  if (req.headers.origin !== config.origin) throw new PaymentError('Invalid request origin.', 403);
+  if (!config.origin || req.headers.origin !== config.origin) throw new PaymentError('Invalid request origin.', 403);
 }
 
 export function safeReceipt(value) {
@@ -80,6 +85,10 @@ export function sessionSnapshot(session, order, config) {
       session.livemode !== config.livemode || order.livemode !== config.livemode || order.account_id !== config.account ||
       (order.session_id && session.id !== order.session_id)) throw new PaymentError('Payment context mismatch.', 400);
   if (order.product_id && (session.metadata.product_id !== order.product_id || session.metadata.season !== String(order.season))) throw new PaymentError('Annual product context mismatch.', 400);
+  if (order.registration_type && (session.metadata.membership !== order.registration_type ||
+      (session.payment_status === 'paid' && intent?.metadata?.membership !== order.registration_type))) {
+    throw new PaymentError('Registration mismatch.', 400);
+  }
   let state = session.status === 'expired' ? 'expired' : session.status === 'complete' ? 'pending' : 'open';
   const charge = intent && typeof intent.latest_charge === 'object' ? intent.latest_charge : null;
   if (session.payment_status === 'paid') {
@@ -101,17 +110,18 @@ export function sessionSnapshot(session, order, config) {
 // no charge and never creates a subscription. Stable IDs/lookup keys + idempotency
 // make retries and concurrent first purchases converge on one product and price.
 export async function ensureDuesPrice(stripe, config, order) {
+  const kind = order.product_id === REGISTRATION.id ? 'registration' : 'annual_dues';
   const key = `${order.product_id}-${order.currency}-${order.amount_cents}`;
   let product;
   try { product = await stripe.products.retrieve(order.product_id); }
   catch (error) {
     if (error.statusCode !== 404 || error.code !== 'resource_missing') throw error;
     product = await stripe.products.create({ id: order.product_id, name: order.product_name,
-      metadata: { application: 'lakes-league', season: String(order.season), kind: 'annual_dues' } },
+      metadata: { application: 'lakes-league', season: String(order.season), kind } },
       { idempotencyKey: `catalog-product-${order.product_id}` });
   }
   if (product.deleted || !product.active || product.livemode !== config.livemode || product.id !== order.product_id ||
-      product.metadata?.application !== 'lakes-league' || product.metadata?.season !== String(order.season) || product.metadata?.kind !== 'annual_dues') {
+      product.metadata?.application !== 'lakes-league' || product.metadata?.season !== String(order.season) || product.metadata?.kind !== kind) {
     throw new PaymentError('Annual Stripe product does not match the league catalog.', 503);
   }
   const prices = await stripe.prices.list({ lookup_keys: [key], active: true, limit: 2 });
@@ -130,6 +140,28 @@ export async function createCheckout({ db, stripe, config }, user) {
   await assertAccount(stripe, config);
   const order = await rpc(db, 'league_prepare_annual_checkout', { p_user: user.id, p_account: config.account, p_live: config.livemode, p_product: DUES_PRODUCT.id });
   if (order.product_id !== DUES_PRODUCT.id || order.season !== DUES_PRODUCT.season || Number(order.amount_cents) !== DUES_PRODUCT.amount_cents || order.currency !== DUES_PRODUCT.currency) throw new PaymentError('Annual dues catalog mismatch.', 503);
+  return openSession({ db, stripe, config }, order);
+}
+
+export async function createRegistration({ db, stripe, config }, user, membership) {
+  if (!config.registrationEnabled) throw new PaymentError('Registration is closed.', 503);
+  if (!['full-time', 'substitute'].includes(membership)) throw new PaymentError('Choose a membership.');
+  await assertAccount(stripe, config);
+  const order = await rpc(db, 'league_prepare_registration', {
+    p_user: user.id, p_account: config.account, p_live: config.livemode, p_membership: membership,
+  });
+  if (order.product_id !== REGISTRATION.id || order.product_name !== REGISTRATION.name ||
+      order.season !== REGISTRATION.season || order.amount_cents !== REGISTRATION.amount_cents ||
+      order.currency !== REGISTRATION.currency || order.registration_type !== membership ||
+      order.user_id !== user.id || order.account_id !== config.account || order.livemode !== config.livemode) {
+    throw new PaymentError('Registration catalog mismatch.', 503);
+  }
+  return openSession({ db, stripe, config }, order);
+}
+
+async function openSession({ db, stripe, config }, order) {
+  const membership = order.registration_type;
+  const destination = membership ? '/join' : '/money';
   if (!['creating', 'open', 'pending'].includes(order.status)) return { order_id: order.id, status: order.status, mode: config.mode };
   if (order.status === 'pending') return { order_id: order.id, status: 'pending', mode: config.mode };
   let session;
@@ -140,7 +172,13 @@ export async function createCheckout({ db, stripe, config }, user) {
   } else {
     const price = await ensureDuesPrice(stripe, config, order);
     const purchaseMetadata = { application: 'lakes-league', order_id: order.id, product_id: order.product_id, season: String(order.season) };
+    if (membership) purchaseMetadata.membership = membership;
     session = await stripe.checkout.sessions.create({
+      ...(membership ? {
+        customer_email: order.checkout_email,
+        expires_at: Math.floor(Date.parse(order.expires_at) / 1000),
+        custom_text: { submit: { message: `2027 ${membership} membership. This $20 deposit is non-refundable.${membership === 'full-time' ? ' League dues of $180 are due by April 1.' : ''}` } },
+      } : {}),
       mode: 'payment', client_reference_id: order.id,
       // League dues use standard direct Checkout even if this account defaults
       // to Stripe's merchant-of-record product for digital goods.
@@ -149,9 +187,9 @@ export async function createCheckout({ db, stripe, config }, user) {
       metadata: purchaseMetadata,
       payment_intent_data: { metadata: purchaseMetadata },
       line_items: [{ quantity: 1, price: price.id }],
-      success_url: `${config.origin}/money?checkout=returned`,
-      cancel_url: `${config.origin}/money?checkout=cancelled`,
-      // Let Stripe start its default 24h lifetime when creation actually succeeds.
+      success_url: `${config.origin}${destination}?checkout=returned`,
+      cancel_url: `${config.origin}${destination}?checkout=cancelled`,
+      // For annual dues let Stripe start its default 24h lifetime when creation actually succeeds.
       // A database deadline can fall below Stripe's 30m minimum after an outage;
       // recomputing it on retry would also change this idempotent request's params.
     }, { idempotencyKey: `lakes-checkout-${order.id}` });
@@ -232,6 +270,9 @@ export function respond(res, status, data) {
   res.status(status).json(data);
 }
 export function fail(res, error) {
+  if (error instanceof PaymentError && ['full', 'selected'].includes(error.code)) {
+    return respond(res, error.status, { code: error.code, error: error.message });
+  }
   if (error instanceof Stripe.errors.StripeIdempotencyError || (error instanceof PaymentError && error.code === CHECKOUT_RECONCILIATION_CODE)) {
     return respond(res, 409, { code: CHECKOUT_RECONCILIATION_CODE, error: CHECKOUT_RECONCILIATION_MESSAGE });
   }

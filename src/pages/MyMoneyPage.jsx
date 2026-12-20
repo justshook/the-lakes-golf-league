@@ -85,7 +85,7 @@ function MoneyContent({ playerId }) {
           </div>
         </CardContent></Card>}
 
-        <section id="current-dues" className="scroll-mt-5"><StripePayments playerId={playerId} /></section>
+        <section id="current-dues" className="scroll-mt-5 space-y-4"><Button asChild variant="outline"><Link to="/join">2027 membership deposit</Link></Button><StripePayments playerId={playerId} /></section>
         {trackingReady && <section aria-labelledby="league-payments-heading">
           <h2 id="league-payments-heading" className="mb-3 font-display text-xl font-semibold text-forest-950">League payments · All years</h2>
           <Card className="rounded-2xl border-border shadow-sm"><CardContent className="space-y-3 p-4">
