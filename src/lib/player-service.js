@@ -147,6 +147,7 @@ export async function setPlayerAttendance(client, weekId, status) {
 export async function setPlayerAvailability(client, times) {
   if (!Array.isArray(times)) throw new Error('Choose your available tee times.');
   const availability = [...new Set(times)];
+  if (availability.length < 5) throw new Error('Select at least 5 different tee times.');
   return unwrap(await requireClient(client).rpc('set_league_availability', { p_availability: availability }));
 }
 

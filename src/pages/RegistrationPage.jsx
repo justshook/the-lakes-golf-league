@@ -11,6 +11,7 @@ import { formatMoney } from '../lib/ledger';
 import { checkoutResult, stripeUrl } from '../lib/payment-display';
 import { registration } from '../services/registration';
 import LeagueReceipt from '../components/LeagueReceipt';
+import RegisterPage from './RegisterPage';
 import RegistrationLogin from '../components/RegistrationLogin';
 
 const labels = { 'full-time': 'Full-time member', substitute: 'Substitute' };
@@ -71,6 +72,7 @@ export default function RegistrationPage() {
     {invalid && <p role="alert">We couldn’t open your personal link. Enter the email you used last year or reply to your invitation for help.</p>}
     <RegistrationLogin hint={hint} />
   </Card>;
+  else if (!session.playerId && !mismatch && !session.profileError) body = <RegisterPage key={session.user.id} />;
   else if (!session.playerId || mismatch) body = <Card className={panel}>
     <h1 className="page-heading">Check your account</h1>
     <p className="break-words">You’re signed in as <strong>{session.user.email}</strong>. {session.profileError ? 'We couldn’t load your profile. Try again.' : 'Please use the league email that received your invitation.'}</p>
@@ -218,7 +220,7 @@ function Reservation({ returned, demoFull }) {
     {test && <p className="rounded-xl bg-amber-100 p-3 font-semibold">Stripe test mode · No real charge or spot reserved</p>}
     <Card className={panel} aria-live="polite">
       {error && <div role="alert" className="text-destructive"><p>{error}</p><button className="underline" onClick={() => { setError(''); setRevision(v => v+1); }}>Check again</button></div>}
-      {!data ? !error && <p>Checking registration…</p> : !data.eligible ? <p>Registration is open to returning players. Reply to the invitation to check your roster entry.</p>
+      {!data ? !error && <p>Checking registration…</p> : !data.eligible ? <p>Contact the commissioner to confirm your eligibility before registering.</p>
         : paid ? <>
           <CheckCircle2 className="size-12 text-forest-800" />
           <h2 className="font-display text-2xl font-semibold">{labels[data.membership]} · 2027</h2>

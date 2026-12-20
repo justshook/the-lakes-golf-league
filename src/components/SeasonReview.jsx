@@ -82,7 +82,7 @@ export default function SeasonReview({ onDone }) {
       return go(1);
     }
     if (step === 1) {
-      if (!times.length) return setError('Select at least one tee time.');
+      if (times.length < 5) return setError('Select at least 5 different tee times.');
       return go(2);
     }
     if (!/\d/.test(id) || !index.trim() || !Number.isFinite(Number(index))) {
@@ -126,7 +126,7 @@ export default function SeasonReview({ onDone }) {
         </>}
       </>}
       {step === 1 && <fieldset>
-        <legend>Choose every Monday tee time you can reliably make. These preferences apply to future schedules.</legend>
+        <legend>Choose at least 5 Monday tee times you can reliably make. These preferences apply to future schedules.</legend>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">{teeTimes.map(time=>{
           const checked = times.includes(time);
           return <label key={time} className={'flex min-h-12 cursor-pointer items-center justify-center gap-1 rounded-lg border text-sm font-semibold focus-within:ring-2 focus-within:ring-offset-2 '+(checked?'bg-forest-900 text-white':'')}>
@@ -134,7 +134,7 @@ export default function SeasonReview({ onDone }) {
               setTimes(teeTimes.filter(t=>t===time?!checked:times.includes(t)))}/>
             {checked && <Check className="size-4" aria-hidden="true"/>}{time}</label>;
         })}</div>
-        <p aria-live="polite" className="mt-3 text-sm">{times.length} of {teeTimes.length} times selected</p>
+        <p aria-live="polite" className="mt-3 text-sm">{times.length} of {teeTimes.length} times selected · Minimum 5</p>
       </fieldset>}
       {step === 2 && <>
         <p>Compare both entries with your current handicap record. Correct either one before saving.</p>

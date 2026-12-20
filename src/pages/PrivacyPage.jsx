@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-semibold">Player and league information</h2>
       </CardHeader>
       <CardContent className="space-y-4 pt-3 text-sm leading-7 text-charcoal-600">
-        <p>The public league pages show player names, handicaps, league membership type, recurring tee-time availability, published schedules and teams, scores, standings, and recorded prize awards. These sporting records support scheduling and the league’s playing history.</p>
+        <p>New-player applications are shared privately with the commissioner. If approved, you can register and your player record joins the league roster. The public league pages show player names, handicaps, league membership type, recurring tee-time availability, published schedules and teams, scores, standings, and recorded prize awards. These sporting records support scheduling and the league’s playing history.</p>
         <p>Player email addresses, phone numbers, profile photos, handicap IDs, account-to-player links, individual attendance responses, and payment history are kept behind account access controls. Players can access their own private records, and authorized commissioners can access the records needed to administer the league. The stored preference records are private; the recurring tee-time availability they contain is also included in the public roster.</p>
       </CardContent>
     </Card>

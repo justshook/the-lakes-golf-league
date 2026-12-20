@@ -47,7 +47,8 @@ export default function RegistrationLogin({ hint }) {
   </div>;
 
   return <form onSubmit={submit} className="space-y-4">
-    <h1 className="page-heading text-balance">Sign in and reserve my spot</h1>
+    <h1 className="page-heading text-balance">Sign in for 2027</h1>
+    {!hint && <p>Returning players, use your roster email. New players can sign in to apply for commissioner approval.</p>}
     <div>
       <label htmlFor="league-email" className="mb-1.5 block font-semibold">Your league email</label>
       <Input id="league-email" type="email" autoComplete="username" required readOnly={!!hint} placeholder="you@example.com"

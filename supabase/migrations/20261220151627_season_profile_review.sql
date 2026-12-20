@@ -49,7 +49,7 @@ begin
   if verified is null or verified is distinct from lower(trim(p_email)) then
     raise exception 'Confirm your account email first.' using errcode='22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('league-email:'||verified,0));
+  perform pg_advisory_xact_lock(hashtextextended('league-registration-email:'||verified,0));
   if exists(select 1 from public.players where id<>player and lower(trim(email))=verified) then
     raise exception 'Contact the commissioner about your roster email.' using errcode='22023';
   end if;
@@ -59,7 +59,7 @@ begin
      or p_handicap_id is null or length(trim(p_handicap_id)) not between 1 and 40
      or p_handicap_id ~ '[[:cntrl:]]' or p_handicap_id !~ '[0-9]'
      or p_handicap is null or p_handicap not between -10 and 54 or round(p_handicap,1)<>p_handicap
-     or coalesce(cardinality(p_availability),0)<1
+     or coalesce(cardinality(p_availability),0)<5
      or cardinality(p_availability)<>(select count(distinct t) from unnest(p_availability) t) then
     raise exception 'Check your contact information, photo, tee times and handicap.' using errcode='22023';
   end if;
