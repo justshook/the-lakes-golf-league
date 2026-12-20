@@ -6,7 +6,9 @@ import { useLiveWeek } from '../hooks/useLiveWeek';
 import { weeklyLeaderboard, formatToPar, scoreEntryStatus, pastCutoff } from '../lib/live-scoring';
 import { isCup, isMixed } from '../lib/game-rules';
 import { roundComplete } from '../lib/game-scoring';
-import { championshipBoards, cupResults } from '../lib/series';
+import { FlightBoards } from './Championship';
+import { Link } from 'react-router-dom';
+import { cupResults } from '../lib/series';
 import { ScorecardTable } from './LiveScorecard';
 import PlayerAccountGate from './PlayerAccountGate';
 
@@ -33,22 +35,6 @@ function CupBoard({ game, rows, previous, players, complete }) {
       <p><strong>Red</strong> · {left?.name}</p><p><strong>Blue</strong> · {right?.name}</p>
       <p className="font-semibold text-forest-800">{complete && !finished ? 'Incomplete · No points' : !thru ? 'Not started' : !lead ? finished ? 'Halved · ½ each' : 'All square' :
         (lead > 0 ? 'Red' : 'Blue') + (finished ? ' wins · 1 point' : ' ' + Math.abs(lead) + ' up')}{!finished && thru > 0 ? ' · Thru ' + thru : ''}</p>
-    </div>)}
-  </section>;
-}
-
-function FlightBoards({ game, previous, rows, players }) {
-  const flights = championshipBoards(game.flights, players, previous, rows);
-  return <section className="space-y-4 border-b bg-cream-100 p-4">
-    <h3 className="font-display text-lg font-semibold">Championship · 18 holes</h3>
-    {!flights.length && <p className="text-sm">No season winnings were recorded for flight seeding. Championship places are unavailable.</p>}
-    {flights.map(flight => <div key={flight.id}>
-      <h4 className="mb-2 font-semibold">{flight.name}</h4>
-      {!flight.entries.length && <p className="text-sm">Awaiting cards</p>}
-      {flight.entries.map(entry => <div key={entry.key} className="flex items-center gap-3 border-t py-2 text-sm">
-        <strong className="w-6">{entry.rank}</strong><span className="flex-1">{entry.name}</span>
-        <span>{entry.rounds.length < 2 ? (entry.rounds[0] ?? 'Playing') + ' · ' + entry.rounds.length + '/2' : entry.rounds.join(' + ') + ' = ' + entry.total}</span>
-      </div>)}
     </div>)}
   </section>;
 }
@@ -118,6 +104,7 @@ export default function GameBoard({ week, game, live }) {
   return <section className="overflow-hidden rounded-2xl border bg-white">
     <header className="space-y-2 p-4">
       <h2 className="font-display text-xl font-semibold">{game.gameName}</h2>
+      {week.seasonWeek >= 17 && <Link className="inline-block text-sm font-semibold underline" to="/leaderboard?tab=championship">2027 Championship results by flight</Link>}
       <p className="text-sm leading-5">{game.gameDescription}</p>
       {live.error && <p role="alert" className="text-sm text-amber-800">Scores couldn’t refresh. {live.updatedAt ? 'Showing the last saved results.' : 'Retry to load results.'}</p>}
       {live.updatedAt && <p className="text-xs text-charcoal-600">Updated {live.updatedAt.toLocaleTimeString('en-US')} · {week.nineHoles === 'back' ? 'Back' : 'Front'} nine</p>}
@@ -125,7 +112,9 @@ export default function GameBoard({ week, game, live }) {
     {live.loading ? <p className="p-4" role="status">Loading results…</p> : !live.updatedAt ? null :
       isCup(game) ? <CupBoard game={game} rows={rows} previous={previous} players={players} complete={complete} /> :
       game.format === 'events' ? null : <>
-        {game.format === 'championship' && <FlightBoards game={game} previous={previous} players={players} rows={rows} />}
+        {game.format === 'championship' && <FlightBoards flights={game.flights} previous={previous} players={players} rows={rows}
+          participants={new Set([...previous.flatMap(item => item.participants), ...live.participants].map(p => String(p.player_id)))}
+          week={week} final={week.seasonWeek === 19 && complete} />}
         <Positions game={game} rows={rows} complete={complete} playerId={playerId} players={players} />
         <p className="border-t p-4 text-xs leading-5 text-charcoal-600">{game.format === 'throw-three' ? 'Places appear after six holes. All nine are required to finish.' : 'Score is relative to par for the counting balls. E means even par.'} Ties share a place. F means finished. {!complete && 'Submit by 8 PM Central. Only finished entries place when scoring closes.'}</p>
       </>}

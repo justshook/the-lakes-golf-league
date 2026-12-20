@@ -84,7 +84,7 @@ export function LeagueProvider({ children }) {
       next.weeklyGames = initialWeeklyGames.map(game => ({ ...game, ...(rows.weekly_games.find(g => same(g.week_id, game.weekId)) ? gameFromRow(rows.weekly_games.find(g => same(g.week_id, game.weekId))) : {}) }));
       for (const round of rows.league_rounds) {
         const game = { ...round.rule_snapshot, weekId: round.week_id };
-        const week = { id: round.week_id, publishedAt: round.published_at, gameFormat: game.format, date: round.date, nineHoles: game.nineHoles || 'front', status: round.status, teeSheet: round.tee_sheet || [], attendanceDeadline: round.attendance_deadline, scoreSubmissionEnabled: round.score_submission_enabled, weatherCancelled: round.status === 'cancelled', legacy: false };
+        const week = { id: round.week_id, seasonWeek: game.seasonWeek, label: game.seasonWeek ? '2027 · Week ' + game.seasonWeek : undefined, publishedAt: round.published_at, gameFormat: game.format, date: round.date, nineHoles: game.nineHoles || 'front', status: round.status, teeSheet: round.tee_sheet || [], attendanceDeadline: round.attendance_deadline, scoreSubmissionEnabled: round.score_submission_enabled, weatherCancelled: round.status === 'cancelled', legacy: false };
         week.isScoringSupported = supported(game, week);
         next.weeks = next.weeks.filter(w => !same(w.id, week.id)); next.weeks.push(week);
         next.weeklyGames = next.weeklyGames.filter(g => !same(g.weekId, week.id)); next.weeklyGames.push(game);
@@ -135,6 +135,7 @@ export function LeagueProvider({ children }) {
     if (state.playerScores.some(score => same(score.week_id, weekId))) throw new Error('Scores are already recorded. This tee sheet is locked.');
     if (!playersForRound(week).length) throw new Error('No paid players for this season. Refresh after registration.');
     const game = { ...(override || getGameForWeek(weekId)) };
+    if (week.seasonWeek && !game.format) throw new Error('Choose a weekly game before generating the draw.');
     const options = { weekId, players: playersForRound(week), weeks: state.weeks, weeklyGames: state.weeklyGames, teeTimes, game, attendance: attendanceRows, fixedPartnerRule: isDemoMode ? null : SCHEDULE_FIXED_PARTNER };
     const draft = generateWeekSchedule(options);
     if (isCup(game)) {
@@ -221,6 +222,7 @@ export function LeagueProvider({ children }) {
     } else saved = await persistLedgerEntry(supabase, entry);
     if (identity.current !== actor) return saved;
     setState(current => ({ ...current, ledgerEntries: [...current.ledgerEntries.filter(e => e.id !== saved.id), saved] }));
+    if (!isDemoMode && saved.type === 'award' && saved.reference?.startsWith('league-round:')) await refreshData({background:true});
     return saved;
   };
 

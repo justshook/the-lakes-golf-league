@@ -1,10 +1,11 @@
 import React from 'react';
 import { useLeague } from '../LeagueContext';
-import { CHAMPIONSHIP_WEEK_IDS, leagueFlights } from '../constants';
+import { isChampionshipWeek } from '../lib/series';
+import { leagueFlights } from '../constants';
 
 export default function RulesPage() {
   const { weeks, formatShortDate } = useLeague();
-  const championshipWeeks = weeks.filter(w => CHAMPIONSHIP_WEEK_IDS.includes(w.id));
+  const championshipWeeks = weeks.filter(isChampionshipWeek);
 
   return (
     <div className="space-y-4">
@@ -19,7 +20,7 @@ export default function RulesPage() {
       <nav aria-label="Rules sections" className="flex flex-wrap gap-x-5 text-sm text-cream-200">
         <a className="inline-flex min-h-11 items-center underline" href="#weekly-rules">Weekly play</a>
         <a className="inline-flex min-h-11 items-center underline" href="#course-policies">Course policies</a>
-        <a className="inline-flex min-h-11 items-center underline" href="#championship-rules">2026 Championship</a>
+        <a className="inline-flex min-h-11 items-center underline" href="#championship-rules">2027 Championship</a>
       </nav>
       <div className="bg-cream-200 rounded-card shadow-card overflow-hidden">
         <div className="p-5 space-y-5">
@@ -33,6 +34,7 @@ export default function RulesPage() {
           <div>
             <h2 id="weekly-rules" className="font-display font-bold text-charcoal-950 text-lg mb-3">Weekly play</h2>
 
+            <p className="mb-4 text-sm leading-6">Submit your card by 8 PM Central on Monday. Only submitted cards count at closing. The commissioner can enter late scores. Ties share a place.</p>
             <ol className="space-y-4 list-none">
               <li className="flex gap-3">
                 <span className="flex-shrink-0 w-6 h-6 bg-forest-800 text-cream-200 rounded-full flex items-center justify-center text-xs font-bold mt-0.5">1</span>
@@ -132,7 +134,7 @@ export default function RulesPage() {
       {/* League Championship */}
       <div id="championship-rules" className="bg-cream-200 rounded-card shadow-card overflow-hidden">
         <div className="bg-forest-800 px-5 py-4">
-          <h2 className="font-display font-bold text-cream-200 text-lg">2026 League Championship</h2>
+          <h2 className="font-display font-bold text-cream-200 text-lg">2027 League Championship</h2>
           <p className="text-cream-200/80 text-sm mt-0.5">Three weeks. Two nines. Lowest net 18 wins your flight.</p>
         </div>
         <div className="p-5 space-y-5">
@@ -142,16 +144,15 @@ export default function RulesPage() {
               <li className="flex gap-3">
                 <span className="flex-shrink-0 w-2 h-2 bg-forest-800 rounded-full mt-2"></span>
                 <p>
-                  Over the three Championship weeks you log{' '}
-                  <span className="font-semibold">two 9-hole rounds</span> for a total net 18-hole score.
-                  The lowest net score wins.
+                  Weeks 17 and 18 are the two Championship rounds. Week 19 is a makeup.
+                  Your first two submitted nines count in schedule order. A third score cannot replace one of them.
                 </p>
               </li>
               <li className="flex gap-3">
                 <span className="flex-shrink-0 w-2 h-2 bg-forest-800 rounded-full mt-2"></span>
                 <p>
-                  You must say <span className="font-semibold">before Monday's round</span> which of your
-                  rounds you want counted toward your Championship score.
+                  Submit by 8 PM Central on Monday. Only the commissioner can enter late cards.
+                  You need both scores to place. Ties share a place (T1, T1, 3).
                 </p>
               </li>
               {championshipWeeks.length > 0 && (
@@ -169,7 +170,7 @@ export default function RulesPage() {
               )}
               <li className="flex gap-3">
                 <span className="flex-shrink-0 w-2 h-2 bg-forest-800 rounded-full mt-2"></span>
-                <p>The winner and runner-up of each flight win money.</p>
+                <p>Week 20 is Special Events Night. Each hole has a flag contest. We’ll present Championship and season awards at dinner after play.</p>
               </li>
             </ul>
           </div>
@@ -177,8 +178,8 @@ export default function RulesPage() {
           <div>
             <h3 className="font-display font-bold text-charcoal-950 text-base mb-2">Flights</h3>
             <p className="text-charcoal-800 text-[0.9375rem] leading-relaxed mb-3">
-              The league is split into three flights off the season money list. Your flight shows up next to
-              your name on the leaderboard, the player list and your player page.
+              Only full-time members compete for the Championship. Flights use winnings from Weeks 1–16 of 2027.
+              The leaderboard shows each flight’s champion, runner-up and third place.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {leagueFlights.map(flight => (
@@ -189,8 +190,7 @@ export default function RulesPage() {
               ))}
             </div>
             <p className="text-sm text-charcoal-600 mt-3">
-              Flights are seeded on money won before the Championship rounds, so they're locked in and won't
-              move as the final payouts land. Ties on money are broken by weeks played, and players level on
+              The first Championship tee sheet locks the flights. Ties on money are broken by weeks played, and players level on
               both stay in the same flight.
             </p>
           </div>

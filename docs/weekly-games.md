@@ -1,8 +1,17 @@
 # Weekly games for 2027
 
-In **Commissioner desk → Add round**, select a game and the front or back nine. To change an existing week, choose that round, change the game under **Build the tee sheet**, and regenerate and publish the draft. Publishing freezes assignments and playing handicaps. Once anyone opens a card, the database locks the draw and rules.
+The 2027 calendar runs on Mondays from April 12 through August 30. It skips May 31 and includes July 5. The course alternates with the calendar, including the skipped Monday. Attendance closes at noon Central on each play date. The schedule is visible under **League → 2027 schedule**.
+
+Weeks 1–16 repeat the saved 2026 games below. In **Commissioner desk**, choose the round, change the game or nine under **Build the tee sheet**, and regenerate and publish the draft. Publishing freezes assignments and playing handicaps. Once anyone opens a card, the database locks the draw and rules.
 
 Players record gross strokes and submit their cards. Both **Results** and **Standings → By week** use the same leaderboard. Live scores update after saves through Supabase Realtime, with a ten-second refresh as backup. The official score rows preserve individual or shared nine-hole totals. The leaderboard derives contest totals from the frozen hole cards.
+
+## 2027 Championship and awards dinner
+
+- Weeks 17 and 18 are August 9 and 16. Week 19 on August 23 makes up a missed nine. The first two submitted nines in schedule order count. A third card cannot replace an earlier one.
+- **Standings → Championship** shows results by flight, including shared places, incomplete entries and unused cards. Week 20 on August 30 has nine separate flag contests followed by the awards dinner. The Championship remains available from that week.
+- In **Commissioner desk → Accounting**, choose **Prize awarded** and the round. The recorded prize counts once toward public winnings. The public list excludes receipts, descriptions and other ledger activity. Only winnings from Weeks 1–16 of 2027 seed flights. The database checks the first draw against that season’s paid full-time membership and money list. Subsequent draws reuse the same flights. Season winnings continue to accumulate independently.
+- The 2026 standings and archived Championship remain separate. No awards are created from finishing positions alone.
 
 ## How places work
 
@@ -43,6 +52,8 @@ Players observe the on-course restrictions, including club choice, tee selection
 
 ## Release and verification
 
-Apply `supabase/migrations/20261220191805_weekly_game_scoring.sql` before releasing the matching client. It extends the existing protected scorecard functions, enables scorecard change events when the Realtime publication exists, and leaves historical score and money rows untouched. The player app does not require a scheduled job to close entries.
+Apply `supabase/migrations/20261220202140_weekly_game_scoring.sql` before releasing the matching client. It extends the existing protected scorecard functions, enables scorecard change events when the Realtime publication exists, and leaves historical score and money rows untouched. The player app does not require a scheduled job to close entries.
 
-Run `npm test` and `npm run build`. For the isolated database checks set `PGLITE_MODULE` to the PGlite module and run `node scripts/verify-live-scoring.mjs`. With the demo on port 5192 and `PLAYWRIGHT_MODULE` set, run `node scripts/check-game-scoring.cjs` and `node scripts/check-live-scoring.cjs`. Run `node scripts/check-live-scoring-network.cjs` for the mock transport checks. These checks use fictional golfers and local services.
+The live season was initialized once using the SQL printed by `node scripts/season-2027-sql.mjs`. It refuses to replace existing dates or week numbers.
+
+Run `npm test` and `npm run build`. For the isolated database checks set `PGLITE_MODULE` to the PGlite module and run `node scripts/verify-live-scoring.mjs`. With the demo on port 5192 and `PLAYWRIGHT_MODULE` set, run `node scripts/check-game-scoring.cjs` and `node scripts/check-live-scoring.cjs`. Run `node scripts/check-live-scoring-network.cjs` for the mock transport checks and `node scripts/check-championship.cjs` for public standings. These checks use fictional golfers and local services.

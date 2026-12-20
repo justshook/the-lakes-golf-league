@@ -1,3 +1,4 @@
+import SeasonSchedule from '../components/SeasonSchedule';
 import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, Trophy } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function LeagueOverviewPage() {
       <Link to="/rules" className="inline-flex min-h-11 items-center underline underline-offset-4">League rules</Link>
       <Link to="/skins" className="inline-flex min-h-11 items-center underline underline-offset-4">Giant Skins</Link>
     </nav>
+    {!isLoading && <SeasonSchedule />}
     {isLoading ? <Card className="content-card"><CardContent className="p-6 text-sm text-charcoal-600" role="status">Loading the league schedule…</CardContent></Card> : !week ? <Card className="content-card"><CardContent className="space-y-2 p-6"><CalendarDays className="size-6 text-forest-800" aria-hidden="true" /><h2 className="text-lg font-semibold">The schedule is on its way</h2><p className="text-sm leading-6 text-charcoal-600">Published rounds will appear here when your commissioner adds the season.</p></CardContent></Card> : <>
       <section aria-label="Round selector" className="flex items-center gap-2 rounded-2xl border bg-card p-2">
         <Button variant="ghost" size="icon" aria-label="Previous round" disabled={activeIndex === 0} onClick={() => setSelectedWeek(orderedWeeks[activeIndex - 1].id)}><ChevronLeft aria-hidden="true" /></Button>
@@ -54,6 +56,7 @@ export default function LeagueOverviewPage() {
         <div className="flex flex-wrap items-center gap-2"><Badge className="rounded-full border-white/20 bg-white/10 text-cream-100">{week.nineHoles === 'back' ? 'Back nine · Holes 10–18' : 'Front nine · Holes 1–9'}</Badge>{!cancelled && <Badge className="bg-white/10 text-cream-100">{week.status === 'finalized' ? 'Final' : published ? 'Published' : 'Tee sheet pending'}</Badge>}{cancelled && <Badge variant="destructive" className="rounded-full">Round cancelled</Badge>}</div>
         <p className="mt-5 text-xs font-medium text-cream-200/80">{roundDate(week.date)}</p><h2 className="mt-1 font-display text-2xl font-semibold sm:text-3xl">{game?.gameName || 'Game to be announced'}</h2>
         {game?.gameDescription && <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-cream-200/90">{game.gameDescription}</p>}
+        {week.seasonWeek >= 17 && <Link className="mt-4 inline-block text-sm font-semibold text-gold-300 underline" to="/leaderboard?tab=championship">2027 Championship results by flight</Link>}
         {game?.sideGame && <div className="mt-5 border-t border-white/15 pt-4"><p className="text-xs font-semibold text-gold-300">Also this week</p><p className="mt-1 text-sm font-medium">{game.sideGame}</p>{game.sideGameDescription && <p className="mt-1 whitespace-pre-line text-xs leading-5 text-cream-200/80">{game.sideGameDescription}</p>}</div>}
       </CardContent></Card>
       <section aria-labelledby="tee-sheet-heading" className="space-y-3">

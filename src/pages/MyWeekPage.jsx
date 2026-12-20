@@ -87,6 +87,7 @@ function MyWeekContent() {
       <div className="space-y-5">
         {week && <section className="space-y-3" aria-labelledby="game-heading">
           <h2 id="game-heading" className="text-lg font-semibold">{game?.gameName || 'Game to be announced'}</h2>
+          {week?.seasonWeek >= 17 && <Link className="inline-block py-2 text-sm font-semibold underline" to="/leaderboard?tab=championship">2027 Championship results by flight</Link>}
           {game && <details className="rounded-xl border bg-card px-4">
             <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Game rules{game.teamType ? ` · ${game.teamType}` : ''}</summary>
             <div className="space-y-3 pb-4 text-sm leading-6 text-charcoal-600">

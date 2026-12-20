@@ -1,4 +1,4 @@
-import { earlierRounds } from '../lib/series';
+import { earlierRounds, isChampionshipWeek } from '../lib/series';
 import { demoCards, demoScoresFromCards, demoKey } from '../demo/scorecards';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLeague } from '../LeagueContext';
@@ -38,7 +38,7 @@ export function useLiveWeek(weekId, { poll = true } = {}) {
       }
       if (week && (isCup(game) || game?.format === 'championship')) {
         const include = isCup(game) ? isCup : g => g?.format === 'championship';
-        next.previous = await Promise.all(earlierRounds(week, weeklyGames, weeks, include).map(async item => ({
+        next.previous = await Promise.all(earlierRounds(week, weeklyGames, weeks, include).filter(item => !isChampionshipWeek(week) || isChampionshipWeek(item.week)).map(async item => ({
           ...item, ...(isDemoMode ? {
             scores: playerScores.filter(s => String(s.week_id) === String(item.week.id)),
             cards: demoCards().filter(c => c.week_id === String(item.week.id)),

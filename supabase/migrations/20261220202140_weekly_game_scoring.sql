@@ -31,6 +31,15 @@ begin
   if auth.uid() is null or not league_private.is_admin() then raise exception 'Commissioner access required.' using errcode='42501'; end if;
   if p_date is null or p_date<(now() at time zone 'America/Chicago')::date or p_attendance_deadline is null or p_attendance_deadline<=now() or p_attendance_deadline>((p_date+1)::timestamp at time zone 'America/Chicago') then raise exception 'Choose a future round and attendance cutoff before play.'; end if;
   perform league_private.validate_game(p_rule_snapshot);
+  if p_rule_snapshot ? 'seasonWeek' then
+    perform pg_advisory_xact_lock(hashtextextended('league-season-2027',0));
+    if p_date not between date '2027-01-01' and date '2027-12-31'
+      or coalesce(p_rule_snapshot->>'seasonWeek','') !~ '^([1-9]|1[0-9]|20)$'
+      or exists (select 1 from public.league_rounds r where r.rule_snapshot ? 'seasonWeek'
+        and ((r.rule_snapshot->>'seasonWeek')::int=(p_rule_snapshot->>'seasonWeek')::int
+          or ((r.rule_snapshot->>'seasonWeek')::int<(p_rule_snapshot->>'seasonWeek')::int) <> (r.date<p_date)))
+    then raise exception 'Choose an available 2027 week in date order.'; end if;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('league-date:' || p_date::text,0));
   if exists(select 1 from public.league_rounds where date=p_date) then raise exception 'A round already exists on this date.'; end if;
   insert into public.league_rounds(week_id,date,attendance_deadline,rule_snapshot)
@@ -41,6 +50,7 @@ end $$;
 create or replace function league_private.publish_round(p_week_id text,p_tee_sheet jsonb,p_participants jsonb,p_rule_snapshot jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
+  expected_flights jsonb;
   pairing jsonb;
   unit jsonb;
   matched bigint[] := '{}';
@@ -53,6 +63,43 @@ begin
   if round.status in ('finalized','cancelled') then raise exception 'This round cannot be published.'; end if;
   if exists(select 1 from public.player_scores where week_id::text=p_week_id) then raise exception 'Scores already exist. Correct this round through a reviewed admin change.'; end if;
   if jsonb_typeof(p_tee_sheet) is distinct from 'array' or jsonb_typeof(p_participants) is distinct from 'array' or jsonb_typeof(p_rule_snapshot) is distinct from 'object' then raise exception 'Invalid round snapshot.'; end if;
+  if round.rule_snapshot ? 'seasonWeek' then
+    if p_rule_snapshot->'seasonWeek' is distinct from round.rule_snapshot->'seasonWeek'
+      or p_rule_snapshot->>'format' is null
+      or (case (round.rule_snapshot->>'seasonWeek')::int
+        when 20 then p_rule_snapshot->>'format' <> 'events'
+        when 19 then p_rule_snapshot->>'format' <> 'championship'
+        when 18 then p_rule_snapshot->>'format' <> 'championship'
+        when 17 then p_rule_snapshot->>'format' <> 'championship'
+        else p_rule_snapshot->>'format' = 'championship' end)
+    then raise exception 'Keep the scheduled season week and Championship dates.'; end if;
+    if p_rule_snapshot->>'format' = 'championship' then
+      perform pg_advisory_xact_lock(hashtextextended('league-season-2027',0));
+      select r.rule_snapshot->'flights' into expected_flights from public.league_rounds r
+        where r.date between date '2027-01-01' and date '2027-12-31'
+          and r.rule_snapshot->>'seasonWeek' in ('17','18','19') and r.rule_snapshot ? 'flights'
+        order by r.date limit 1;
+      if expected_flights is null then
+        with regular as (
+          select r.week_id::int as id from public.league_rounds r
+          where r.date between date '2027-01-01' and date '2027-12-31' and r.date < round.date
+            and r.status in ('published','finalized') and (r.rule_snapshot->>'seasonWeek')::int between 1 and 16
+            and r.rule_snapshot->>'format' <> 'championship'
+        ), eligible as (
+          select m.key as id,
+            coalesce((select sum(a.amount) from public.player_money a join regular w on w.id=a.week_id where a.player_id=m.key::bigint),0) as winnings,
+            (select count(*) from public.player_scores s join regular w on w.id=s.week_id where s.player_id=m.key::bigint) as played
+          from jsonb_each_text(league_private.schedule_members_2027()) m where m.value='full-time'
+        ), seeds as (
+          select id,winnings,rank() over(order by winnings desc,played desc) as pos from eligible
+        )
+        select jsonb_object_agg(id,case when pos<=12 then 'A' when pos<=28 then 'B' else 'C' end)
+          into expected_flights from seeds having max(winnings)>0;
+      end if;
+      if expected_flights is null or expected_flights is distinct from p_rule_snapshot->'flights'
+        then raise exception 'Check the 2027 money list and refresh the Championship draw.'; end if;
+    end if;
+  end if;
   perform league_private.validate_game(p_rule_snapshot);
   if jsonb_array_length(p_participants)=0 then raise exception 'Cannot publish an empty field.'; end if;
   if exists (select 1 from jsonb_array_elements(p_participants) p group by p->>'player_id' having count(*)>1) then raise exception 'A player is assigned more than once.'; end if;
@@ -306,4 +353,23 @@ begin
     and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='league_scorecards')
   then alter publication supabase_realtime add table public.league_scorecards; end if;
 end $$;
+-- The immutable ledger handles retries. Only a posted prize explicitly linked to
+-- a played round contributes to standings. Never copy private descriptions or receipts.
+create function league_private.book_round_prize() returns trigger
+language plpgsql set search_path='' as $$
+declare round_id text := split_part(new.reference,':',2);
+begin
+  if new.reference !~ '^league-round:2027[0-9]{4}$' or not exists (
+    select 1 from public.league_rounds r where r.week_id=round_id and r.date between date '2027-01-01' and date '2027-12-31'
+      and r.status in ('published','finalized')
+  ) then raise exception 'Choose a published 2027 round.'; end if;
+  insert into public.player_money(player_id,week_id,category,amount)
+    values(new.player_id,round_id::integer,'Round prizes',new.amount_cents::numeric / 100)
+    on conflict(player_id,week_id,category) do update set amount=public.player_money.amount+excluded.amount;
+  return new;
+end $$;
+revoke all on function league_private.book_round_prize() from public,anon,authenticated;
+create trigger league_round_prize after insert on public.league_ledger_entries
+  for each row when (new.type='award' and new.status='posted' and new.reference like 'league-round:%')
+  execute function league_private.book_round_prize();
 commit;

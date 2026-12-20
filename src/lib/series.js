@@ -11,34 +11,62 @@ export function earlierRounds(week, games, weeks, match) {
     });
 }
 
+export function seasonMoney(players, weeks, year) {
+  const ids = new Set(weeks.filter(w => w.date?.startsWith(year + '-')).map(w => String(w.id)));
+  return players.map(p => {
+    const cents = Object.entries(p.weeklyMoney || {}).filter(([id]) => ids.has(id))
+      .flatMap(([, awards]) => Object.values(awards))
+      .reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0);
+    return { ...p, totalMoney: cents / 100 };
+  }).sort((a,b) => b.totalMoney - a.totalMoney || a.name.localeCompare(b.name));
+}
+
+export function isChampionshipWeek(week) {
+  return week?.date?.startsWith('2027-') && [17,18,19].includes(week.seasonWeek);
+}
+
 export function seedFlights(week, games, weeks, players, scores) {
-  const prior = earlierRounds(week, games, weeks, g => g?.format === 'championship');
-  const seeded = prior.find(item => Object.keys(item.game.flights || {}).length);
-  if (seeded) return seeded.game.flights;
-  const eligible = new Set(earlierRounds(prior[0]?.week || week, games, weeks, () => true).map(item => String(item.week.id)));
+  const numbered = isChampionshipWeek(week);
+  // Republishing a draw, a cancellation or a later payment cannot reshuffle a locked field.
+  const locked = weeks.filter(w => numbered ? isChampionshipWeek(w)
+    : w.date <= week.date && w.date.slice(0,4) === week.date.slice(0,4))
+    .sort((a,b) => a.date.localeCompare(b.date))
+    .map(w => games.find(g => String(g.weekId) === String(w.id) && g.format === 'championship'))
+    .find(g => Object.keys(g?.flights || {}).length);
+  if (locked) return locked.flights;
+  const eligible = new Set(earlierRounds(week, games, weeks, g => g?.format !== 'championship')
+    .filter(({week:w}) => !numbered || (w.seasonWeek >= 1 && w.seasonWeek <= 16))
+    .map(item => String(item.week.id)));
   const roster = players.map(p => ({
     ...p,
-    weeklyMoney: Object.fromEntries(Object.entries(p.weeklyMoney || {}).filter(([id]) => eligible.has(id))),
+    weeklyMoney: Object.fromEntries(Object.entries(p.weeklyMoney || {}).filter(([id]) => eligible.has(id))
+      .map(([id,awards]) => [id,{ cents: Object.values(awards).reduce((sum,v) => sum + Math.round(Number(v)*100),0) }])),
     weeksPlayed: scores.filter(s => eligible.has(String(s.week_id)) && String(s.player_id) === String(p.id)).length,
   }));
   const assignments = calculateFlights(roster, []);
   return Object.fromEntries(Object.entries(assignments).map(([id, entry]) => [id, entry.flight.id]));
 }
 
-export function championshipBoards(flights, players, previous, rows) {
+export function championshipBoards(flights, players, previous, rows = [], currentWeek) {
   const boards = Object.keys(flights || {}).length ? leagueFlights : [];
+  const roundsInOrder = previous.filter(({week}) => !week?.seasonWeek || isChampionshipWeek(week))
+    .filter(({week}) => !week?.weatherCancelled && week?.status !== 'cancelled')
+    .sort((a,b) => (a.week?.seasonWeek || 0) - (b.week?.seasonWeek || 0));
   return boards.map(flight => {
-    const entries = players.filter(p => flights[p.id] === flight.id).flatMap(p => {
+    const entries = players.filter(p => flights[p.id] === flight.id).map(p => {
       const id = String(p.id);
-      const rounds = previous.flatMap(({scores}) => {
+      const posted = roundsInOrder.flatMap(({week,scores},i) => {
         const score = scores.find(s => String(s.player_id) === id);
-        return score ? [Number(score.net_score)] : [];
-      }).slice(0,2);
-      const current = rows.find(row => row.playerId === id);
-      if (rounds.length < 2 && current?.finished) rounds.push(current.total);
-      if (!rounds.length && !current?.thru) return [];
+        return score?.net_score != null && Number.isFinite(Number(score.net_score))
+          ? [{ label: week?.seasonWeek ? 'W' + week.seasonWeek : 'R' + (i+1), net: Number(score.net_score) }] : [];
+      });
+      const current = rows.find(row => String(row.playerId) === id);
+      if (current?.finished && current.total != null) posted.push({
+        label: currentWeek?.seasonWeek ? 'W' + currentWeek.seasonWeek : 'R' + (previous.length+1), net: current.total,
+      });
+      const rounds = posted.slice(0,2).map(r => r.net);
       const total = rounds.reduce((n,x) => n+x, 0);
-      return [{ name: p.name, key: id, rounds, total, thru: rounds.length * 9, value: rounds.length === 2 ? total : null }];
+      return { name: p.name, key: id, posted, rounds, total, thru: rounds.length * 9, value: rounds.length === 2 ? total : null };
     });
     return { ...flight, entries: ranked(entries) };
   });

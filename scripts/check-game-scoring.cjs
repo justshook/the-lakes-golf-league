@@ -71,7 +71,7 @@ const assert = require('node:assert/strict');
         assert.equal(await page.getByText('Live standings').count(),0);
         continue;
       }
-      if (format === 'championship') await page.getByText('Championship · 18 holes').waitFor();
+      if (format === 'championship') await page.getByText('Championship · Provisional standings').waitFor();
       if (['singles','fourball'].includes(format)) await page.getByText('Ryder Cup · Combined points').waitFor();
       await page.getByRole('link',{name:'Start my round'}).click();
       const start = page.getByRole('button',{name:'Start round',exact:true});

@@ -225,13 +225,13 @@ export default function CommissionerPage() {
     {!week ? <Card className="rounded-2xl shadow-none"><CardContent className="space-y-3 p-6"><CalendarDays className="size-7 text-muted-foreground" /><h2 className="font-serif text-2xl">No rounds yet</h2><p className="text-sm text-muted-foreground">Add the next season’s rounds during league setup to start building tee sheets.</p></CardContent></Card> : <>
       <section aria-labelledby="round-heading" className="rounded-2xl bg-forest-950 p-5 text-cream-100 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><p className="text-xs font-medium uppercase tracking-[0.18em] text-cream-200/65">The round</p><h2 id="round-heading" className="mt-2 font-serif text-3xl">{shortDate(week.date)}</h2><p className="mt-2 text-sm text-cream-200/80">{publishedGame.gameName || publishedGame.name || 'League round'} · {week.nineHoles === 'back' ? 'Back nine' : 'Front nine'}</p></div>
+          <div><p className="text-xs font-medium uppercase tracking-[0.18em] text-cream-200/65">{week.label || 'The round'}</p><h2 id="round-heading" className="mt-2 font-serif text-3xl">{shortDate(week.date)}</h2><p className="mt-2 text-sm text-cream-200/80">{publishedGame.gameName || publishedGame.name || 'League round'} · {week.nineHoles === 'back' ? 'Back nine' : 'Front nine'}</p></div>
           <Badge variant="outline" className="rounded-full border-cream-200/25 px-3 py-1 text-cream-100">{status}</Badge>
         </div>
         <div className="mt-5 border-t border-white/15 pt-4"><label htmlFor="commissioner-round" className="mb-2 block text-xs font-medium text-cream-200/80">Choose a round</label><select id="commissioner-round" className="min-h-11 w-full rounded-lg border border-white/25 bg-forest-900 px-3 py-2 text-sm text-cream-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" value={weekKey} disabled={Boolean(busy)} onChange={event => {
           const next = weeks.find(row => sameId(row.id, event.target.value));
           if (next) setSelectedWeek(next.id);
-        }}>{weeks.map(row => <option key={row.id} value={String(row.id)}>{formatDate?.(row.date) || row.date}{row.legacy ? ' · Archive' : row.status === 'cancelled' || row.weatherCancelled ? ' · Cancelled' : ''}</option>)}</select></div>
+        }}>{weeks.map(row => <option key={row.id} value={String(row.id)}>{row.seasonWeek ? 'Week ' + row.seasonWeek + ' · ' : ''}{formatDate?.(row.date) || row.date}{row.legacy ? ' · Archive' : row.status === 'cancelled' || row.weatherCancelled ? ' · Cancelled' : ''}</option>)}</select></div>
       </section>
 
       <nav aria-label="Commissioner sections" className="flex flex-wrap gap-x-5 text-sm"><a className="underline" href="#tee-sheet-heading">Tee sheet</a><a className="underline" href="#round-attendance">Attendance and scores</a><a className="underline" href="#commissioner-ledger-heading">Accounting</a></nav>
@@ -243,7 +243,7 @@ export default function CommissionerPage() {
         <CardHeader className="p-5 pb-3 sm:p-6 sm:pb-3"><CardTitle className="flex items-center gap-2 text-base"><Shuffle className="size-4" aria-hidden="true" />Build the tee sheet</CardTitle></CardHeader>
         <CardContent className="space-y-4 p-5 pt-0 sm:p-6 sm:pt-0">
           <GameSelect id="draft-game" game={selectedGame} disabled={controlsDisabled} onChange={next => { setChoice(next); saveDraft(null); setNotice('Generate and publish a new tee sheet to apply these rules.'); }} />
-          {selectedGame.format === 'championship' && <p className="text-xs leading-5">Flights freeze when you publish the first Championship tee sheet. This season’s pre-Championship winnings must be recorded first.</p>}
+          {selectedGame.format === 'championship' && <p className="text-xs leading-5">Flights freeze when you publish the first Championship tee sheet. Record winnings for Weeks 1–16 of 2027 first.</p>}
           <p className="text-sm leading-relaxed text-muted-foreground">Use player availability and attendance to mix groups and reduce repeat partners. Review the draft, then make it visible to players.</p>
           {(roundScores.length > 0 || live.cards.length > 0) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Scoring has started. Scheduling is locked so cards stay attached to the correct players.</p>}
           <div className="flex flex-col gap-3 sm:flex-row">

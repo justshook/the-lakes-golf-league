@@ -16,7 +16,7 @@ grant execute on function auth.uid() to anon,authenticated;
 create table public.players(id integer primary key,name text,email text,phone text,handicap numeric default 0,availability jsonb default '[]'::jsonb,type text);
 create table public.player_scores(id serial primary key,player_id integer not null,week_id integer not null,gross_score integer not null,net_score integer not null,handicap_used integer not null,birdie_holes jsonb default '[]'::jsonb,eagle_holes jsonb default '[]'::jsonb,is_team_score boolean default false,created_at timestamptz default now(),unique(player_id,week_id));
 create table public.tee_sheets(id integer primary key,week_id integer,tee_sheet jsonb);
-create table public.player_money(id integer primary key,player_id integer,week_id integer,category text,amount numeric,unique(player_id,week_id,category));
+create table public.player_money(id serial primary key,player_id integer,week_id integer,category text,amount numeric,unique(player_id,week_id,category));
 create table public.giant_skins(id integer primary key);
 create table public.weekly_games(week_id integer primary key,game_name text,game_description text,side_game text,side_game_description text,team_type text,show_team_handicap boolean,reduced_handicap boolean);
 create table public.league_settings(id integer primary key);
@@ -170,7 +170,7 @@ await db.exec('reset role;');
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261019025446_harden_league_object_privileges.sql', import.meta.url), 'utf8'));
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261101205048_live_scorecards.sql', import.meta.url), 'utf8'));
 await db.exec(await fs.readFile(new URL('../supabase/migrations/20261129183126_enforce_hole_score_cap.sql', import.meta.url), 'utf8'));
-await db.exec(await fs.readFile(new URL('../supabase/migrations/20261220191805_weekly_game_scoring.sql', import.meta.url), 'utf8'));
+await db.exec(await fs.readFile(new URL('../supabase/migrations/20261220202140_weekly_game_scoring.sql', import.meta.url), 'utf8'));
 await db.exec(`insert into public.league_rounds(week_id,date,attendance_deadline,status,rule_snapshot) values
  ('801',date '2026-10-05',timestamptz '2026-10-05 12:00:00-05','published','{"scoringMode":"individual","nineHoles":"front"}'),
  ('802',date '2026-10-12',timestamptz '2026-10-12 12:00:00-05','published','{"scoringMode":"scramble","nineHoles":"front"}'),
@@ -312,5 +312,37 @@ for(const id of [1,2,3]) {
 }
 assert.deepEqual(await flag(mixedWeek,11,2),{'11':2});pass();
 assert.deepEqual((await db.query('select to_jsonb(s) row from public.player_scores s where id in (1001,1002) order by id')).rows,legacyBefore);pass();
+await db.exec("reset role; insert into public.league_rounds(week_id,date,attendance_deadline,status) values('20271129','2027-11-29','2027-11-29T17:00Z','finalized')");
+await asUser('00000000-0000-0000-0000-000000000005');
+const prize=ledgerEntry('prize','award',1250,{reference:'league-round:20271129'});
+await record(prize);await record(prize);
+await record(ledgerEntry('greenie','award',575,{reference:prize.reference}));
+await assert.rejects(()=>record(ledgerEntry('bad','award',500,{reference:'league-round:20271130'})),/published 2027/);pass();
+assert.deepEqual((await db.query('select player_id,week_id,category,amount::float8 from player_money')).rows,[{player_id:1,week_id:20271129,category:'Round prizes',amount:18.25}]);pass();
+// Simulate a paid roster without importing registration/payment services.
+await db.exec(`reset role;
+  create function league_private.schedule_members_2027() returns jsonb language sql as $$ select '{"1":"full-time","2":"full-time","3":"substitute"}'::jsonb $$;
+  insert into public.league_rounds(week_id,date,attendance_deadline,status,rule_snapshot) values
+    ('20270802','2027-08-02','2027-08-02T17:00Z','finalized','{"seasonWeek":16,"format":"individual"}'),
+    ('20270809','2027-08-09','2027-08-09T17:00Z','draft','{"seasonWeek":17}'),
+    ('20270816','2027-08-16','2027-08-16T17:00Z','draft','{"seasonWeek":18}'),
+    ('20270830','2027-08-30','2027-08-30T17:00Z','draft','{"seasonWeek":20}');`);
+await asUser(admin);
+const titleDraw = (weekId,seasonWeek,format,flights) => {
+  const game = {...gameRules(format),seasonWeek,flights};
+  const teeSheet = [{time:'3:30 PM',players:[1,2,3],teams:[]}];
+  const participants = freezeParticipants({weekId,game,teeSheet,players:samplePlayers});
+  return db.query('select public.publish_league_round($1,$2,$3,$4) result',
+    [weekId,JSON.stringify(teeSheet),JSON.stringify(participants),JSON.stringify(game)]);
+};
+const seeded={1:'A',2:'A'};
+await assert.rejects(()=>titleDraw('20270809',17,'championship',seeded),/money list/);pass();
+await record(ledgerEntry('week16','award',2500,{reference:'league-round:20270802'}));
+await assert.rejects(()=>titleDraw('20270809',17,'championship',{...seeded,3:'A'}),/money list/);pass();
+await titleDraw('20270809',17,'championship',seeded);pass();
+await assert.rejects(()=>titleDraw('20270816',18,'championship',{1:'B',2:'A'}),/money list/);pass();
+await titleDraw('20270816',18,'championship',seeded);pass();
+await assert.rejects(()=>titleDraw('20270830',20,'individual'),/scheduled season/);pass();
+await titleDraw('20270830',20,'events');pass();
 await db.close();
 console.log(`Passed ${checks} database security and transaction checks on a disposable legacy schema matching verified Lakes League column formats.`);
