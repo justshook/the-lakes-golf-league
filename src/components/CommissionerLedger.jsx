@@ -28,7 +28,7 @@ export default function CommissionerLedger() {
   const player = players.find(item => String(item.id) === String(form.playerId));
   const playerEntries = ledgerEntries.filter(entry => String(entry.playerId) === String(form.playerId));
   const payments = playerEntries.filter(entry => entry.type === 'payment' && entry.status === 'posted' && entry.provenance !== 'stripe_verified');
-  const awardWeeks = weeks.filter(w => w.date?.startsWith('2027-') && ['published','finalized'].includes(w.status));
+  const awardWeeks = weeks.filter(w => !w.seasonWeek && w.date?.startsWith('2027-') && ['published','finalized'].includes(w.status));
   const awardWeek = form.type === 'award' && awardWeeks.find(w => String(w.id) === form.round);
   const needsReference = ['payment', 'payout', 'refund'].includes(form.type);
   let totals = null;
@@ -91,7 +91,7 @@ export default function CommissionerLedger() {
           {needsReference && <label className="space-y-1.5 text-sm font-medium text-forest-950 sm:col-span-2"><span>Payment or receipt reference</span><Input className="h-11 text-base" placeholder="Confirmation ID or cash receipt number" aria-label="Payment or receipt reference" value={form.reference} onChange={event => update('reference', event.target.value)} maxLength={200} required /><span className="block text-xs font-normal leading-relaxed text-charcoal-600">Use a unique confirmation for the completed transaction.</span></label>}
           {form.type === 'refund' && <label className="space-y-1.5 text-sm font-medium text-forest-950 sm:col-span-2"><span>Original payment</span><select className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm" aria-label="Original payment" value={form.relatedEntryId} onChange={event => update('relatedEntryId', event.target.value)} required><option value="">Choose received payment</option>{payments.map(entry => <option key={entry.id} value={entry.id}>{entry.description || 'Payment'} · {formatMoney(entry.amountCents)} · {entry.reference}</option>)}</select><span className="block text-xs font-normal leading-relaxed text-charcoal-600">A refund returns a payment. It does not cancel the original fee.</span></label>}
         </fieldset>
-        {form.type === 'award' && <p className="text-xs leading-relaxed text-charcoal-600">Record each prize once. Prizes linked to a round appear in the public money list. Only Weeks 1–16 seed Championship flights.</p>}
+        {form.type === 'award' && <p className="text-xs leading-relaxed text-charcoal-600">The 20 scheduled weeks credit prizes automatically. Only enter an additional award here if it falls outside the scheduled prizes.</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         {success && <p role="status" className="rounded-xl bg-forest-900/10 p-3 text-sm text-forest-900">{success}</p>}
         <Button type="submit" disabled={saving || unavailable} className="h-11 w-full rounded-full sm:w-auto">Review entry</Button>

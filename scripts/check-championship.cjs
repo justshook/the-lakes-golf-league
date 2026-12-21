@@ -16,7 +16,7 @@ const origin = 'http://127.0.0.1:5194', api = 'https://league-test.supabase.co';
       tee_sheet:[{time:'4:00 PM',players:[1,2,3,4]},{time:'4:10 PM',players:[5,6,7]}],
       rule_snapshot:{...seasonGame(n,'individual','front'),...([17,18,19].includes(n)?{flights}:{})}};
   });
-  const scores=[[34,35,37,40,39,32,31],[34,null,35,36,null,32,30],[28,33,38],[25,23,30]].flatMap((values,i)=>values.flatMap((net_score,j)=>net_score==null?[]:[{id:i*10+j,player_id:j+1,week_id:Number(rounds[i+1].week_id),net_score}]));
+  const scores=[[34,35,37,40,39,32,31],[34,null,35,36,null,32,30],[28,33,38],[25,23,30]].flatMap((values,i)=>values.flatMap((net_score,j)=>net_score==null?[]:[{id:i*10+j,player_id:j+1,week_id:Number(rounds[i+1].week_id),net_score,gross_score:net_score+2+j}]));
   const tables={league_public_players:Array.from({length:7},(_,i)=>({id:i+1,name:'Player '+(i+1),handicap:9})),league_rounds:rounds, player_scores:scores, player_money:[{id:1,week_id:1,player_id:2,amount:290,category:'other'},{id:2,week_id:20270802,player_id:1,amount:45,category:'Round prizes'}]};
   browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
   const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'America/Chicago'});
@@ -37,6 +37,7 @@ const origin = 'http://127.0.0.1:5194', api = 'https://league-test.supabase.co';
   await page.getByText('Final results by flight').waitFor();
   assert.equal(await page.getByText('Tied · Champion',{exact:true}).count(),2);
   assert.equal(await page.getByText('Third place',{exact:true}).count(),1);
+  await page.getByText('Gross 72 · Low gross',{exact:true}).first().waitFor();
   await page.getByText('Incomplete',{exact:true}).waitFor();
   await page.getByText(/Ineligible for a flight.*Player 7/).waitFor();
   await page.getByText(/W17 34 · W18 34 · W19 28 .unused./).waitFor();
@@ -46,6 +47,11 @@ const origin = 'http://127.0.0.1:5194', api = 'https://league-test.supabase.co';
   }
   await page.goto(origin+'/leaderboard');
   await page.getByText('$45.00',{exact:true}).first().waitFor();
+  await page.getByText('2027 prize schedule · $7,680').click();
+  await page.getByText('$50 / $30',{exact:true}).waitFor();
+  tables.player_money.push({id:3,week_id:20270802,player_id:1,category:'Auto · Gross 1',amount:50});
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByText('$95.00',{exact:true}).first().waitFor();
   await page.getByLabel('Season',{exact:true}).selectOption('2026');
   await page.getByText('$290.00',{exact:true}).first().waitFor();
   await page.goto(origin+'/league?week=20270830');

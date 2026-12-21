@@ -58,17 +58,21 @@ export function championshipBoards(flights, players, previous, rows = [], curren
       const posted = roundsInOrder.flatMap(({week,scores},i) => {
         const score = scores.find(s => String(s.player_id) === id);
         return score?.net_score != null && Number.isFinite(Number(score.net_score))
-          ? [{ label: week?.seasonWeek ? 'W' + week.seasonWeek : 'R' + (i+1), net: Number(score.net_score) }] : [];
+          ? [{ label: week?.seasonWeek ? 'W' + week.seasonWeek : 'R' + (i+1), net: Number(score.net_score), ...(score.gross_score != null ? {gross:Number(score.gross_score)} : {}) }] : [];
       });
       const current = rows.find(row => String(row.playerId) === id);
       if (current?.finished && current.total != null) posted.push({
-        label: currentWeek?.seasonWeek ? 'W' + currentWeek.seasonWeek : 'R' + (previous.length+1), net: current.total,
+        label: currentWeek?.seasonWeek ? 'W' + currentWeek.seasonWeek : 'R' + (previous.length+1), net: current.total, gross: current.gross,
       });
       const rounds = posted.slice(0,2).map(r => r.net);
       const total = rounds.reduce((n,x) => n+x, 0);
-      return { name: p.name, key: id, posted, rounds, total, thru: rounds.length * 9, value: rounds.length === 2 ? total : null };
+      const counting = posted.slice(0,2);
+      const gross = counting.length === 2 && counting.every(r => Number.isFinite(r.gross))
+        ? counting[0].gross + counting[1].gross : null;
+      return { name: p.name, key: id, gross, posted, rounds, total, thru: rounds.length * 9, value: rounds.length === 2 ? total : null };
     });
-    return { ...flight, entries: ranked(entries) };
+    const bestGross = Math.min(...entries.map(e=>e.gross ?? Infinity));
+    return { ...flight, entries: ranked(entries), lowGross: entries.filter(e=>e.gross===bestGross) };
   });
 }
 

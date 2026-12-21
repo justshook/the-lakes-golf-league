@@ -1,3 +1,4 @@
+import PrizeGuide from '../components/PrizeGuide';
 import Championship from '../components/Championship';
 import { seasonMoney, isChampionshipWeek } from '../lib/series';
 import { currentResultsWeek } from '../lib/live-scoring';
@@ -71,6 +72,7 @@ export default function LeaderboardPage() {
         </label>
         <Card className="overflow-hidden rounded-2xl border-0 bg-forest-950 text-cream-100 shadow-none"><CardContent className="flex items-center gap-4 p-5"><span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/10"><Trophy className="size-5 text-gold-300" aria-hidden="true" /></span><div><p className="text-xs text-cream-200/80">{year} season winnings</p><p className="mt-1 font-display text-3xl font-semibold tabular-nums">{money(totalAwards)}</p></div></CardContent></Card>
         <p className="text-xs leading-5 text-charcoal-600">Awards earned, independent of whether a payout has been completed. Equal winnings share a rank.</p>
+        {year === '2027' && <PrizeGuide />}
         {sortedPlayers.length === 0 ? <EmptyState>Players and standings will appear once the roster is available.</EmptyState> : <Card className="content-card overflow-hidden"><CardContent className="divide-y p-0">{sortedPlayers.map((player, index) => {
           const total = Number(player.totalMoney || 0);
           const rank = total === lastAward ? lastRank : index + 1;

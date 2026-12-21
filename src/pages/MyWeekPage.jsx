@@ -14,7 +14,7 @@ import { getPlayerTeam } from '../lib/teams';
 import { summarizePlayerResults, summarizePlayerAwards } from '../lib/player-summary';
 
 const sameId = (a, b) => String(a) === String(b);
-const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
 function MyWeekContent() {
   const { players = [], weeks = [], weeklyGames = [], playerScores = [] } = useLeague();
   const { playerId, isDemo, attendance = {}, rounds = {} } = usePlayerSession();

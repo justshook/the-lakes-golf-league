@@ -1,3 +1,4 @@
+import PrizeGuide from '../components/PrizeGuide';
 import React from 'react';
 import { useLeague } from '../LeagueContext';
 import { isChampionshipWeek } from '../lib/series';
@@ -20,6 +21,7 @@ export default function RulesPage() {
       <nav aria-label="Rules sections" className="flex flex-wrap gap-x-5 text-sm text-cream-200">
         <a className="inline-flex min-h-11 items-center underline" href="#weekly-rules">Weekly play</a>
         <a className="inline-flex min-h-11 items-center underline" href="#course-policies">Course policies</a>
+        <a className="inline-flex min-h-11 items-center underline" href="#prizes">Prize schedule</a>
         <a className="inline-flex min-h-11 items-center underline" href="#championship-rules">2027 Championship</a>
       </nav>
       <div className="bg-cream-200 rounded-card shadow-card overflow-hidden">
@@ -131,6 +133,7 @@ export default function RulesPage() {
           </div>
         </div>
       </div>
+      <PrizeGuide open />
       {/* League Championship */}
       <div id="championship-rules" className="bg-cream-200 rounded-card shadow-card overflow-hidden">
         <div className="bg-forest-800 px-5 py-4">
@@ -179,7 +182,7 @@ export default function RulesPage() {
             <h3 className="font-display font-bold text-charcoal-950 text-base mb-2">Flights</h3>
             <p className="text-charcoal-800 text-[0.9375rem] leading-relaxed mb-3">
               Only full-time members compete for the Championship. Flights use winnings from Weeks 1–16 of 2027.
-              The leaderboard shows each flight’s champion, runner-up and third place.
+              Each flight rewards three net places and one low-gross winner. You can win both net and gross.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {leagueFlights.map(flight => (

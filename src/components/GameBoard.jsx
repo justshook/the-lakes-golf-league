@@ -1,3 +1,4 @@
+import { isIndividualPrize,roundPrizes } from '../lib/prizes';
 import FlagResults from './FlagResults';
 import React, { useState } from 'react';
 import { useLeague } from '../LeagueContext';
@@ -5,7 +6,7 @@ import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { useLiveWeek } from '../hooks/useLiveWeek';
 import { weeklyLeaderboard, formatToPar, scoreEntryStatus, pastCutoff } from '../lib/live-scoring';
 import { isCup, isMixed } from '../lib/game-rules';
-import { roundComplete } from '../lib/game-scoring';
+import { ranked,roundComplete } from '../lib/game-scoring';
 import { FlightBoards } from './Championship';
 import { Link } from 'react-router-dom';
 import { cupResults } from '../lib/series';
@@ -62,6 +63,19 @@ function ExtraResult({ rows, field, title }) {
   return <p className="border-t p-4 text-sm"><strong>{title} · {best}</strong> · {eligible.filter(row => row[field] === best).map(row => row.name).join(', ')}</p>;
 }
 
+function GrossPlaces({rows, complete}) {
+  const places=ranked(rows.filter(r=>r.finished && r.gross!=null).map(r=>({...r,value:r.gross})))
+    .filter(r=>r.place<=2);
+  return <section className="space-y-2 border-t bg-cream-100 p-4">
+    <h3 className="font-display text-lg font-semibold">{complete?'Low gross results':'Low gross · Submitted cards'}</h3>
+    {!places.length && <p className="text-sm">{complete?'No qualifying cards':'Waiting for submissions'}</p>}
+    {places.map(row=><div key={row.key} className="flex items-center gap-3 text-sm">
+      <strong className="w-6">{row.rank}</strong>
+      <span className="min-w-0 flex-1 break-words">{row.name}</span><strong>{row.gross}</strong>
+    </div>)}
+  </section>;
+}
+
 function Positions({ rows, game, complete, players, playerId }) {
   const [expanded, setExpanded] = useState(null);
   const throwOut = game.format === 'throw-three';
@@ -70,6 +84,8 @@ function Positions({ rows, game, complete, players, playerId }) {
       <h3 className="font-display text-lg">{game.format === 'championship' ? 'This nine only' : complete ? 'Final places' : 'Live standings'}</h3>
       <span className="text-xs">{rows.filter(r => r.finished).length} of {rows.length} finished</span>
     </header>
+    {isIndividualPrize(game) && <GrossPlaces rows={rows} complete={complete} />}
+    {isIndividualPrize(game) && <h3 className="border-t px-4 pt-3 text-sm font-semibold">Net standings</h3>}
     <div className="grid grid-cols-[2rem_1fr_3rem_3rem] gap-2 px-4 py-2 text-xs font-semibold text-charcoal-600">
       <span>Pos</span><span>{game.teamType || game.format === 'pick' ? 'Team' : 'Player'}</span>
       <span className="text-right">{throwOut ? 'Best 6' : 'Score'}</span><span className="text-right">Thru</span>
@@ -89,23 +105,27 @@ function Positions({ rows, game, complete, players, playerId }) {
       </div>
       {expanded === row.key && <GameDetails row={row} players={players} />}
     </div>)}
-    {complete && ['individual','three-club','2-person','4-person'].includes(game.format) && <ExtraResult rows={rows} field="gross" title="Low gross" />}
+    {complete && ['2-person','4-person'].includes(game.format) && <ExtraResult rows={rows} field="gross" title="Low gross" />}
     {complete && game.format === 'tees' && <ExtraResult rows={rows} field="greenTotal" title="Low net on green tees" />}
     {complete && isMixed(game) && <ExtraResult rows={rows} field="worstTotal" title="Lowest worst-ball total" />}
   </>;
 }
 
 export default function GameBoard({ week, game, live }) {
-  const { players } = useLeague();
+  const { players, getPayoutLabel } = useLeague();
   const { playerId } = usePlayerSession();
   const complete = week.status === 'finalized' || pastCutoff(week) || roundComplete(live.participants, live.cards);
   const rows = weeklyLeaderboard({ week, game, players, ...live, closed: complete });
   const previous = live.previous || [];
+  const awards = players.flatMap(p=>Object.entries(p.weeklyMoney?.[week.id] || {}).filter(([key])=>key.startsWith('Auto · ')).map(([key,amount])=>({
+    id:p.id+key,name:p.name,label:getPayoutLabel(week.id,key),amount,
+  }))).sort((a,b)=>a.label.localeCompare(b.label)||a.name.localeCompare(b.name));
   return <section className="overflow-hidden rounded-2xl border bg-white">
     <header className="space-y-2 p-4">
       <h2 className="font-display text-xl font-semibold">{game.gameName}</h2>
       {week.seasonWeek >= 17 && <Link className="inline-block text-sm font-semibold underline" to="/leaderboard?tab=championship">2027 Championship results by flight</Link>}
       <p className="text-sm leading-5">{game.gameDescription}</p>
+      {week.seasonWeek && <p className="text-sm font-medium text-forest-800">{roundPrizes(game)}</p>}
       {live.error && <p role="alert" className="text-sm text-amber-800">Scores couldn’t refresh. {live.updatedAt ? 'Showing the last saved results.' : 'Retry to load results.'}</p>}
       {live.updatedAt && <p className="text-xs text-charcoal-600">Updated {live.updatedAt.toLocaleTimeString('en-US')} · {week.nineHoles === 'back' ? 'Back' : 'Front'} nine</p>}
     </header>
@@ -118,6 +138,13 @@ export default function GameBoard({ week, game, live }) {
         <Positions game={game} rows={rows} complete={complete} playerId={playerId} players={players} />
         <p className="border-t p-4 text-xs leading-5 text-charcoal-600">{game.format === 'throw-three' ? 'Places appear after six holes. All nine are required to finish.' : 'Score is relative to par for the counting balls. E means even par.'} Ties share a place. F means finished. {!complete && 'Submit by 8 PM Central. Only finished entries place when scoring closes.'}</p>
       </>}
+    {!!awards.length && <section className="space-y-2 border-t p-4">
+      <h3 className="font-semibold">Winnings credited</h3>
+      {awards.map(a=><div key={a.id} className="flex justify-between gap-3 border-t pt-2 text-sm">
+        <div className="min-w-0 break-words">{a.name}<p className="text-xs text-charcoal-600">{a.label}</p></div>
+        <strong>${a.amount.toFixed(2)}</strong>
+      </div>)}
+    </section>}
     {live.updatedAt && scoreEntryStatus(week) !== 'upcoming' && <FlagResults week={week} game={game} winners={live.flags} refresh={live.refresh} />}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { withWinnings, prizeEntries } from './lib/prizes';
 import { gameRules, supported, freezeParticipants, isCup } from './lib/game-rules';
 import { seedFlights, cupDraw, validateCupDraw, earlierRounds, alignCupPairs } from './lib/series';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -66,16 +67,11 @@ export function LeagueProvider({ children }) {
         next.members2027 = membership.data;
       }
       next.playerScores = rows.player_scores;
-      next.players = rows.league_public_players.map(row => {
-        const awards = rows.player_money.filter(m => same(m.player_id, row.id));
-        const weeklyMoney = {};
-        for (const award of awards) {
-          weeklyMoney[award.week_id] ||= {};
-          weeklyMoney[award.week_id][award.category] = Number(award.amount);
-        }
+      next.players = withWinnings(rows.league_public_players.map(row => {
         const preference = rows.league_player_preferences?.find(p => same(p.player_id, row.id));
-        return { id: row.id, name: row.name, handicap: row.handicap == null || row.handicap === '' || !Number.isFinite(Number(row.handicap)) ? null : Number(row.handicap), availability: preference?.availability ?? row.availability ?? [], type: row.type || 'full-time', cdgaId: '', weeklyMoney, totalMoney: awards.reduce((sum, award) => sum + Number(award.amount), 0), weeksPlayed: new Set(next.playerScores.filter(s => same(s.player_id, row.id)).map(s => String(s.week_id))).size };
-      });
+        return { id: row.id, name: row.name, handicap: row.handicap == null || row.handicap === '' || !Number.isFinite(Number(row.handicap)) ? null : Number(row.handicap), availability: preference?.availability ?? row.availability ?? [], type: row.type || 'full-time', cdgaId: '', weeksPlayed: new Set(next.playerScores.filter(s => same(s.player_id, row.id)).map(s => String(s.week_id))).size };
+      }), rows.player_money);
+      next.prizeVersion = JSON.stringify(rows.player_money);
       // Preserve historical week IDs and dates. Never seed or write during reads.
       next.weeks = generateSeasonWeeks().filter(week => rows.tee_sheets.some(s => same(s.week_id, week.id)) || rows.player_scores.some(s => same(s.week_id, week.id)) || rows.player_money.some(m => same(m.week_id, week.id))).map(week => {
         const row = rows.tee_sheets.find(s => same(s.week_id, week.id)) || {};
@@ -116,6 +112,27 @@ export function LeagueProvider({ children }) {
     refreshData();
     return () => { generation.current += 1; };
   }, [refreshData]);
+
+  const hasPrizeRounds = state.weeks.some(w=>w.seasonWeek && ['published','finalized'].includes(w.status));
+  useEffect(() => {
+    if (!supabase || isDemoMode || !hasPrizeRounds) return;
+    let disposed=false, busy=false;
+    async function update() {
+      if (busy || document.hidden) return;
+      busy=true;
+      const version=generation.current;
+      const result=await readAllRows(supabase,'player_money');
+      busy=false;
+      if(disposed || result.error || version!==generation.current) return;
+      const prizeVersion=JSON.stringify(result.data);
+      setState(current=>current.prizeVersion===prizeVersion ? current
+        : {...current,prizeVersion,players:withWinnings(current.players,result.data)});
+    }
+    const timer=setInterval(update,10000);
+    window.addEventListener('focus',update);
+    document.addEventListener('visibilitychange',update);
+    return ()=>{disposed=true;clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update);};
+  },[hasPrizeRounds,session.user?.id]);
 
   const getPlayerById = id => state.players.find(p => same(p.id, id));
   const getGameForWeek = id => state.weeklyGames.find(g => same(g.weekId, id));
@@ -237,9 +254,9 @@ export function LeagueProvider({ children }) {
   });
   const flightAssignments = calculateFlights(championshipPlayers);
   const getTeammatesForWeek = (playerId, weekId) => getPlayerTeam({ playerId, weekId, teeSheet: state.weeks.find(w => same(w.id, weekId))?.teeSheet || [], game: getGameForWeek(weekId) });
-  const getPayoutLabel = (_weekId, key) => moneyCategories.find(category => category.id === key)?.name || key;
+  const getPayoutLabel = (_weekId, key) => moneyCategories.find(category => category.id === key)?.name || key.replace(/^Auto · /,'');
 
-  return <LeagueContext.Provider value={{ ...state, playersForRound, attendanceRows, isLoading, dataError, selectedWeek, setSelectedWeek, playerFilter, setPlayerFilter, leaderboardView, setLeaderboardView, refreshData, generateDraft, publishDraft, createRound, cancelRound, submitScore, recordLedgerEntry, ledgerError,
+  return <LeagueContext.Provider value={{ ...state, ledgerEntries: [...state.ledgerEntries,...prizeEntries(state.players,state.weeks,session)], playersForRound, attendanceRows, isLoading, dataError, selectedWeek, setSelectedWeek, playerFilter, setPlayerFilter, leaderboardView, setLeaderboardView, refreshData, generateDraft, publishDraft, createRound, cancelRound, submitScore, recordLedgerEntry, ledgerError,
     ledgerTrackingComplete: isDemoMode, getPlayerById, getGameForWeek, getTeamTypeForWeek: id => getGameForWeek(id)?.teamType || null, getTeammatesForWeek, getPayoutLabel, formatDate, formatShortDate,
     filteredPlayers: state.players.filter(p => playerFilter === 'all' || p.type === playerFilter), sortedByMoney: [...state.players].sort((a,b) => b.totalMoney - a.totalMoney), getPlayerFlight: id => flightAssignments[id] || null,
     recordDemoScores,

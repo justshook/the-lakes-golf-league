@@ -1,3 +1,4 @@
+import { prizes,priceList } from '../lib/prizes';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLeague } from '../LeagueContext';
@@ -13,6 +14,10 @@ export function FlightBoards({ flights, participants, players, previous, rows = 
     <h3 className="font-display text-xl font-semibold">{final ? 'Final results by flight' : 'Championship · Provisional standings'}</h3>
     {boards.map(flight => <section key={flight.id} className="overflow-hidden rounded-xl border bg-white">
       <h4 className="bg-forest-950 px-4 py-3 font-display text-lg text-cream-100">{flight.name}</h4>
+      <div className="space-y-1 bg-forest-950 px-4 pb-3 text-sm text-cream-100">
+        <p className="text-xs text-gold-300">Net {priceList(prizes[flight.id].net)} · Low gross ${prizes[flight.id].net[2]}</p>
+        {!!flight.lowGross.length && <p className="break-words"><strong>{final ? 'Low gross' : 'Gross leader'} · {flight.lowGross[0].gross}</strong> · {flight.lowGross.map(e=>e.name).join(' & ')}</p>}
+      </div>
       {!flight.entries.some(e => e.place) && <p className="p-4 text-sm">{final ? 'No qualifying finishers' : 'Awaiting two posted rounds'}</p>}
       {flight.entries.map(entry => {
         const podium = entry.place && entry.place <= 3;
@@ -23,6 +28,7 @@ export function FlightBoards({ flights, participants, players, previous, rows = 
           <div className="min-w-0 flex-1">
             {podium && <p className="text-xs font-semibold uppercase tracking-wide text-forest-800">{entry.rank.startsWith('T') ? 'Tied · ' : ''}{title}</p>}
             <p className="break-words text-sm font-semibold">{entry.name}</p>
+            {entry.gross != null && <p className="text-xs text-forest-800">Gross {entry.gross}{flight.lowGross.some(e=>e.key===entry.key) && final && ' · Low gross'}</p>}
             <p className="mt-1 text-xs leading-5 text-charcoal-600">{entry.posted.map(({label,net}, i) => label + ' ' + net + (i === 2 ? ' (unused)' : '')).join(' · ') || 'No cards submitted'}</p>
           </div>
           <div className="shrink-0 text-right tabular-nums">
@@ -53,7 +59,7 @@ export default function Championship({ rounds, flights }) {
       if (busy || document.hidden) return;
       busy = true;
       try {
-        const {data, error} = await supabase.from('player_scores').select('player_id,week_id,net_score').in('week_id',ids.split(','));
+        const {data, error} = await supabase.from('player_scores').select('player_id,week_id,net_score,gross_score').in('week_id',ids.split(','));
         if (error) throw error;
         if (!disposed) { setSnapshot(data); setStale(false); }
       } catch { if (!disposed) setStale(true); }
@@ -72,7 +78,7 @@ export default function Championship({ rounds, flights }) {
   return <section className="overflow-hidden rounded-2xl border bg-white">
     <header className="space-y-3 bg-forest-950 p-5 text-cream-100">
       <h2 className="font-display text-2xl font-semibold">2027 League Championship</h2>
-      <p className="text-sm leading-6">The first two submitted nines count. Lowest combined net wins each flight. Ties share a place.</p>
+      <p className="text-sm leading-6">The first two submitted nines count. Each flight pays three net places and one low-gross prize. The same player can win both. Ties share a place.</p>
       {schedule.map(w => <Link key={w.seasonWeek} className="flex flex-wrap justify-between gap-1 border-t border-white/15 pt-3 text-sm" to={w.id ? '/leaderboard?tab=weekly&week=' + w.id : '/rules#championship-rules'}>
         <strong>Week {w.seasonWeek} · {w.seasonWeek === 19 ? 'Makeup' : 'Round ' + (w.seasonWeek - 16)}</strong>
         <span>{w.weatherCancelled ? 'Cancelled' : formatRoundDate(w.date) || 'Date pending'}</span>

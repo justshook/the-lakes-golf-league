@@ -1,3 +1,4 @@
+import { roundPrizes } from '../lib/prizes';
 import CupSetup from '../components/CupSetup';
 import GameSelect from '../components/GameSelect';
 import { gameRules } from '../lib/game-rules';
@@ -243,6 +244,7 @@ export default function CommissionerPage() {
         <CardHeader className="p-5 pb-3 sm:p-6 sm:pb-3"><CardTitle className="flex items-center gap-2 text-base"><Shuffle className="size-4" aria-hidden="true" />Build the tee sheet</CardTitle></CardHeader>
         <CardContent className="space-y-4 p-5 pt-0 sm:p-6 sm:pt-0">
           <GameSelect id="draft-game" game={selectedGame} disabled={controlsDisabled} onChange={next => { setChoice(next); saveDraft(null); setNotice('Generate and publish a new tee sheet to apply these rules.'); }} />
+          {week.seasonWeek && <p className="text-sm font-medium">{roundPrizes(selectedGame)}</p>}
           {selectedGame.format === 'championship' && <p className="text-xs leading-5">Flights freeze when you publish the first Championship tee sheet. Record winnings for Weeks 1–16 of 2027 first.</p>}
           <p className="text-sm leading-relaxed text-muted-foreground">Use player availability and attendance to mix groups and reduce repeat partners. Review the draft, then make it visible to players.</p>
           {(roundScores.length > 0 || live.cards.length > 0) && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Scoring has started. Scheduling is locked so cards stay attached to the correct players.</p>}

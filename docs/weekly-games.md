@@ -10,8 +10,16 @@ Players record gross strokes and submit their cards. Both **Results** and **Stan
 
 - Weeks 17 and 18 are August 9 and 16. Week 19 on August 23 makes up a missed nine. The first two submitted nines in schedule order count. A third card cannot replace an earlier one.
 - **Standings → Championship** shows results by flight, including shared places, incomplete entries and unused cards. Week 20 on August 30 has nine separate flag contests followed by the awards dinner. The Championship remains available from that week.
-- In **Commissioner desk → Accounting**, choose **Prize awarded** and the round. The recorded prize counts once toward public winnings. The public list excludes receipts, descriptions and other ledger activity. Only winnings from Weeks 1–16 of 2027 seed flights. The database checks the first draw against that season’s paid full-time membership and money list. Subsequent draws reuse the same flights. Season winnings continue to accumulate independently.
-- The 2026 standings and archived Championship remain separate. No awards are created from finishing positions alone.
+- Numbered rounds credit prizes automatically. Record flag winners under **Results**. Do not repeat those awards in Accounting. The public list excludes receipts, descriptions and other ledger activity. Only winnings from Weeks 1–16 of 2027 seed flights. The database checks the first draw against that season’s paid full-time membership and money list. Subsequent draws reuse the same flights. Season winnings continue to accumulate independently.
+- The 2026 standings and archived Championship remain separate. The league records winnings only. Cash transfers are separate.
+
+## Prize schedule
+
+At 48 × $160 after both dinners the season has $7,680. Individual weeks pay $80/$50/$30 net and $50/$30 gross, counted separately. Use all nine holes for gross. A golfer can win both. The $1,200 Ryder Cup purse splits once after Singles among distinct winning-side players in complete matches. A draw splits equally between sides. Pairs pay $70/$45/$25 per player and four-player games $55/$35/$15 per player. Threesomes split the full team purse. Pay $15 per Greenie or $25 per event flag.
+
+Each flight awards three net places and a single gross pool equal to third net. A pays $300/$150/$75 and $75 gross, B $225/$125/$50 and $50 gross, C $125/$75/$25 and $25 gross. Use the same first two submitted nines for both categories. Credits appear on Week 19. Ties combine occupied places, then split between tied entries, then between players. Distribute spare pennies deterministically by member IDs.
+
+The full schedule allocates $1,680 individual, $560 pairs, $1,680 four-person, $1,200 Ryder Cup, $810 Greenies, $450 Special Events and $1,300 Championship. Unawarded amounts remain unallocated. Publication checks the budget of published rounds with a Championship reserve. Recheck future weeks if changing the format mix.
 
 ## How places work
 
@@ -19,7 +27,7 @@ Players record gross strokes and submit their cards. Both **Results** and **Stan
 - Live stroke play compares net strokes against par for the balls counted on the holes completed. For own-ball teams, each golfer keeps a separate card. The group finishes a hole when every required score for that hole has arrived.
 - The last submission finalizes a fully submitted field. Otherwise, at **8 PM America/Chicago on the round date**, only submitted cards count. Nine saved holes without submission do not qualify. A team with three submitted players in a four-person own-ball event can compete as a threesome. Pairs must be complete. A shared scramble requires a single team submission.
 - The cutoff is enforced on the server. A round with missing submissions remains open to the commissioner under **Attendance and scores → Late entry**. The board recalculates when a missing card is submitted. Previously submitted cards stay locked.
-- On ordinary weeks, par-three Greenies appear separately. On Special Events Night, each of nine contests has its own result. Under **Results → Record flags**, a commissioner records a player or no winner. A flag photo must be interpreted before recording it. No messaging service, photo import, money award, or payment is triggered by the scorecard.
+- On ordinary weeks, par-three Greenies appear separately. On Special Events Night, each of nine contests has its own result. Under **Results → Record flags**, a commissioner records a player or no winner. A flag photo must be interpreted before recording it. A submitted flag result automatically credits the award. Photo import and cash transfers are separate.
 
 ## 2026 schedule review
 
@@ -52,7 +60,7 @@ Players observe the on-course restrictions, including club choice, tee selection
 
 ## Release and verification
 
-Apply `supabase/migrations/20261220202140_weekly_game_scoring.sql` before releasing the matching client. It extends the existing protected scorecard functions, enables scorecard change events when the Realtime publication exists, and leaves historical score and money rows untouched. The player app does not require a scheduled job to close entries.
+Apply `supabase/migrations/20261220202140_weekly_game_scoring.sql` before releasing the matching client. It extends the existing protected scorecard functions, enables scorecard change events when the Realtime publication exists, and leaves historical score and money rows untouched. The score entry cutoff is independent of the prize job. Apply the automatic league prizes migration next. Finalization, flag saves and late submissions update the money list in the same transaction. The private cron job handles missing submissions at 8 PM Central and retries five minutes later. The private prize history records changed amounts. The accounting view reads automatic awards once and does not generate cash transactions. Run `node scripts/verify-prizes.mjs` with the same PGlite setting for the full season simulation.
 
 The live season was initialized once using the SQL printed by `node scripts/season-2027-sql.mjs`. It refuses to replace existing dates or week numbers.
 

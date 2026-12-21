@@ -1,3 +1,4 @@
+import { roundPrizes } from '../lib/prizes';
 import SeasonSchedule from '../components/SeasonSchedule';
 import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -56,6 +57,7 @@ export default function LeagueOverviewPage() {
         <div className="flex flex-wrap items-center gap-2"><Badge className="rounded-full border-white/20 bg-white/10 text-cream-100">{week.nineHoles === 'back' ? 'Back nine · Holes 10–18' : 'Front nine · Holes 1–9'}</Badge>{!cancelled && <Badge className="bg-white/10 text-cream-100">{week.status === 'finalized' ? 'Final' : published ? 'Published' : 'Tee sheet pending'}</Badge>}{cancelled && <Badge variant="destructive" className="rounded-full">Round cancelled</Badge>}</div>
         <p className="mt-5 text-xs font-medium text-cream-200/80">{roundDate(week.date)}</p><h2 className="mt-1 font-display text-2xl font-semibold sm:text-3xl">{game?.gameName || 'Game to be announced'}</h2>
         {game?.gameDescription && <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-cream-200/90">{game.gameDescription}</p>}
+        {week.seasonWeek && <p className="mt-3 text-sm font-semibold leading-6 text-gold-300">{roundPrizes(game)}</p>}
         {week.seasonWeek >= 17 && <Link className="mt-4 inline-block text-sm font-semibold text-gold-300 underline" to="/leaderboard?tab=championship">2027 Championship results by flight</Link>}
         {game?.sideGame && <div className="mt-5 border-t border-white/15 pt-4"><p className="text-xs font-semibold text-gold-300">Also this week</p><p className="mt-1 text-sm font-medium">{game.sideGame}</p>{game.sideGameDescription && <p className="mt-1 whitespace-pre-line text-xs leading-5 text-cream-200/80">{game.sideGameDescription}</p>}</div>}
       </CardContent></Card>
