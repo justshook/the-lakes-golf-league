@@ -26,10 +26,11 @@ export function useLeague() {
   return context;
 }
 
-export function LeagueProvider({ children }) {
+export function LeagueProvider({ children, enabled = true }) {
   const session = usePlayerSession();
   const [state, setState] = useState(() => isDemoMode ? demo() : blank());
-  const [isLoading, setLoading] = useState(Boolean(supabase));
+  const shouldLoad = Boolean(supabase && enabled && !session.loading);
+  const [loading, setLoading] = useState(Boolean(supabase));
   const [dataError, setDataError] = useState(null);
   const [ledgerError, setLedgerError] = useState(null);
   const recordDemoScores = (scores) => setState(current => ({
@@ -51,7 +52,12 @@ export function LeagueProvider({ children }) {
     if (session.isAdmin) tables.push('league_attendance', 'league_player_preferences');
     if (session.user && (session.playerId != null || session.isAdmin)) tables.push('league_ledger_entries');
     try {
-      const results = await Promise.all(tables.map(table => readAllRows(supabase, table, { isCurrent: () => generation.current === request })));
+      const [results, membership] = await Promise.all([
+        Promise.all(tables.map(table => readAllRows(supabase, table, {
+          pageSize: 1000, isCurrent: () => generation.current === request,
+        }))),
+        session.isAdmin ? supabase.rpc('schedule_members_2027') : null,
+      ]);
       if (generation.current !== request) return;
       const errors = results.filter(result => result.error);
       setLedgerError(results[tables.indexOf('league_ledger_entries')]?.error ? 'Payment tracking could not load completely.' : null);
@@ -61,8 +67,6 @@ export function LeagueProvider({ children }) {
       const rows = Object.fromEntries(tables.map((table, i) => [table, results[i].data]));
       const next = blank();
       if (session.isAdmin) {
-        const membership = await supabase.rpc('schedule_members_2027');
-        if (generation.current !== request) return;
         if (membership.error) throw membership.error;
         next.members2027 = membership.data;
       }
@@ -109,9 +113,14 @@ export function LeagueProvider({ children }) {
     // Clear snapshots on identity changes, including failed or signed-out sessions.
     generation.current += 1;
     if (!isDemoMode) { setState(blank()); setLedgerError(null); }
-    refreshData();
+    setDataError(null);
+    // Keep the next data-dependent page gated until its own snapshot arrives.
+    if (shouldLoad) refreshData();
+    else setLoading(Boolean(supabase));
     return () => { generation.current += 1; };
-  }, [refreshData]);
+  }, [refreshData, shouldLoad]);
+
+  const isLoading = Boolean(supabase && enabled && (session.loading || loading));
 
   const hasPrizeRounds = state.weeks.some(w=>w.seasonWeek && ['published','finalized'].includes(w.status));
   useEffect(() => {

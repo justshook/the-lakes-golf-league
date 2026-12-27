@@ -8,7 +8,12 @@ import { hasAuthCallbackParameters, safeAuthDestination } from './lib/auth-callb
 const RegistrationPage = lazy(() => import('./pages/RegistrationPage'));
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
 const MyProfilePage = lazy(() => import('./pages/MyProfilePage'));
-const MyWeekPage = lazy(() => import('./pages/MyWeekPage'));
+const loadWeekPage = () => import('./pages/MyWeekPage');
+const MyWeekPage = lazy(loadWeekPage);
+// Fetch the landing page while the session is being verified.
+if (typeof window !== 'undefined' && window.location.pathname === '/') {
+  loadWeekPage().catch(() => {}); // React.lazy handles failures on render.
+}
 const MySchedulePage = lazy(() => import('./pages/MySchedulePage'));
 const WeeklyResultsPage = lazy(() => import('./pages/WeeklyResultsPage'));
 const LiveRoundPage = lazy(() => import('./pages/LiveRoundPage'));
@@ -29,11 +34,13 @@ export default function App() {
 
 function AuthRoutes() {
   const location = useLocation();
-  const { user, setupRequired } = usePlayerSession();
+  const { user, playerId, setupRequired } = usePlayerSession();
   // Handles legacy redirects to /, /my-week or /auth/confirm without dropping tokens.
   if (hasAuthCallbackParameters(location.search, location.hash) || ['/auth/callback', '/auth/confirm'].includes(location.pathname)) return <AuthCallbackPage />;
   if (user && setupRequired && !['/account/password', '/account/setup'].includes(location.pathname)) return <Navigate to={'/account/password?' + new URLSearchParams({ next: safeAuthDestination(location.pathname === '/login' ? new URLSearchParams(location.search).get('next') : location.pathname + location.search + location.hash) })} replace />;
-  return <LeagueProvider><Routes><Route element={<Layout />}>
+  const needsLeague = !['/login', '/privacy', '/account/password', '/account/setup'].includes(location.pathname)
+    && (!['/', '/join'].includes(location.pathname) || playerId != null);
+  return <LeagueProvider enabled={needsLeague}><Routes><Route element={<Layout />}>
     <Route path="register" element={<Navigate to="/join" replace />} />
     <Route path="registration/payment" element={<Navigate to="/join" replace />} />
     <Route path="join" element={<RegistrationPage />} />

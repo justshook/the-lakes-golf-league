@@ -105,6 +105,7 @@ export function PlayerSessionProvider({ children }) {
     if (isDemoMode || !supabase) return;
     let timer;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      clearTimeout(timer);
       if (event === 'SIGNED_OUT' || !session) {
         generation.current += 1;
         setAccount(emptyAccount);
@@ -117,10 +118,9 @@ export function PlayerSessionProvider({ children }) {
       }
       if (event === 'PASSWORD_RECOVERY' && session.user?.id) beginPasswordRecovery(session.user.id);
       // Auth callbacks must return before calling other Supabase auth operations.
-      clearTimeout(timer);
       timer = setTimeout(refreshProfile, 0);
     });
-    refreshProfile();
+    // INITIAL_SESSION already starts the first profile verification.
     return () => { clearTimeout(timer); generation.current += 1; subscription.unsubscribe(); };
   }, [refreshProfile, beginPasswordRecovery, completePasswordRecovery]);
 
