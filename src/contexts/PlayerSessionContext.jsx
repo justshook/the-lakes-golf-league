@@ -1,3 +1,4 @@
+import { clearPreview } from '../lib/tee-preview';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, supabaseConfigured, isDemoMode } from '../supabaseClient';
 import { demoPlayers, demoWeeks } from '../demo/league';
@@ -87,7 +88,7 @@ export function PlayerSessionProvider({ children }) {
           setAuthLoading(false);
         }
       } });
-      if (request === generation.current) setAccount(next || emptyAccount);
+      if (request === generation.current) setAccount(next ? { ...next, refreshedAt: Date.now() } : emptyAccount);
       return next;
     } catch (cause) {
       if (request === generation.current) {
@@ -107,6 +108,7 @@ export function PlayerSessionProvider({ children }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       clearTimeout(timer);
       if (event === 'SIGNED_OUT' || !session) {
+        clearPreview();
         generation.current += 1;
         setAccount(emptyAccount);
         setLoading(false);
@@ -177,6 +179,7 @@ export function PlayerSessionProvider({ children }) {
   };
 
   const signOut = async () => {
+    clearPreview();
     if (!isDemoMode && supabase) {
       const result = await supabase.auth.signOut();
       if (result.error) throw new Error(readableServiceError(result.error));

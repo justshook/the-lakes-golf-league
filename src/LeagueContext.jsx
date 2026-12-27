@@ -1,7 +1,7 @@
 import { withWinnings, prizeEntries } from './lib/prizes';
 import { gameRules, supported, freezeParticipants, isCup } from './lib/game-rules';
 import { seedFlights, cupDraw, validateCupDraw, earlierRounds, alignCupPairs } from './lib/series';
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, isDemoMode } from './supabaseClient';
 import { usePlayerSession } from './contexts/PlayerSessionContext';
 import { demoCards, demoScoresFromCards } from './demo/scorecards';
@@ -14,17 +14,13 @@ import { createTeam, getPlayerTeam, getTeamsForWeek } from './lib/teams';
 import { publishLeagueRound, submitPlayerScore, readableServiceError } from './lib/player-service';
 import { generateSeasonWeeks, teeTimes, courseHoles, initialWeeklyGames, moneyCategories, SCHEDULE_FIXED_PARTNER, calculateFlights, calculateChampionshipStandings } from './constants';
 
-const LeagueContext = createContext(null);
+import { LeagueContext } from './contexts/league';
+import { roundDetails } from './lib/round-details';
+export { useLeague } from './contexts/league';
 const same = (a, b) => String(a) === String(b);
 const blank = () => ({ players: [], weeks: [], weeklyGames: [], playerScores: [], attendanceRows: [], ledgerEntries: [], giantSkins: courseHoles.map(h => ({ ...h, lowScore: null, players: [] })) });
 const demo = () => ({ ...blank(), players: structuredClone(demoPlayers), weeks: structuredClone(demoWeeks), weeklyGames: structuredClone(demoGames), playerScores: [...structuredClone(demoScores), ...demoScoresFromCards(demoCards())], ledgerEntries: structuredClone(demoLedger) });
 const gameFromRow = row => ({ weekId: row.week_id, gameName: row.game_name, gameDescription: row.game_description, teamType: row.team_type, handicapFormat: row.handicap_format, sideGame: row.side_game, sideGameDescription: row.side_game_description, manualNetEntry: row.manual_net_entry, noHandicap: row.no_handicap });
-
-export function useLeague() {
-  const context = useContext(LeagueContext);
-  if (!context) throw new Error('useLeague must be inside LeagueProvider');
-  return context;
-}
 
 export function LeagueProvider({ children, enabled = true }) {
   const session = usePlayerSession();
@@ -83,9 +79,7 @@ export function LeagueProvider({ children, enabled = true }) {
       });
       next.weeklyGames = initialWeeklyGames.map(game => ({ ...game, ...(rows.weekly_games.find(g => same(g.week_id, game.weekId)) ? gameFromRow(rows.weekly_games.find(g => same(g.week_id, game.weekId))) : {}) }));
       for (const round of rows.league_rounds) {
-        const game = { ...round.rule_snapshot, weekId: round.week_id };
-        const week = { id: round.week_id, seasonWeek: game.seasonWeek, label: game.seasonWeek ? '2027 · Week ' + game.seasonWeek : undefined, publishedAt: round.published_at, gameFormat: game.format, date: round.date, nineHoles: game.nineHoles || 'front', status: round.status, teeSheet: round.tee_sheet || [], attendanceDeadline: round.attendance_deadline, scoreSubmissionEnabled: round.score_submission_enabled, weatherCancelled: round.status === 'cancelled', legacy: false };
-        week.isScoringSupported = supported(game, week);
+        const { game, week } = roundDetails(round);
         next.weeks = next.weeks.filter(w => !same(w.id, week.id)); next.weeks.push(week);
         next.weeklyGames = next.weeklyGames.filter(g => !same(g.weekId, week.id)); next.weeklyGames.push(game);
       }

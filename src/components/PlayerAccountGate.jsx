@@ -1,3 +1,4 @@
+import { readPreview } from '../lib/tee-preview';
 import React from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { ArrowRight, CircleAlert, Flag, LoaderCircle, MailCheck, RefreshCw } from 'lucide-react';
@@ -8,9 +9,15 @@ import { Button } from './ui/button';
 export default function PlayerAccountGate({ children, allowAdmin = false }) {
   const location = useLocation();
   const loginUrl = '/login?' + new URLSearchParams({ next: location.pathname + location.search + location.hash });
-  const { user, playerId, isAdmin, loading, error, profileError, configured, refreshProfile, signOut } = usePlayerSession();
+  const { user, playerId, isAdmin, loading, authLoading: sessionAuthPending, error, profileError, configured, refreshProfile, signOut } = usePlayerSession();
   const [retryError, setRetryError] = React.useState('');
   async function retry() { setRetryError(''); try { await refreshProfile(); } catch (e) { setRetryError(e.message || 'Please try again.'); } }
+  const preview = loading && location.pathname === '/' && !sessionAuthPending && readPreview(user?.id);
+  if (preview) return <section role="status" className="rounded-[20px] bg-forest-950 p-5 text-cream-100">
+    <p>Last saved tee time · {new Date(preview.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
+    <h2 className="font-display text-3xl font-semibold">{preview.time}</h2>
+    <p className="mt-3 text-sm">Checking for changes…</p>
+  </section>;
   if (loading) return <div className="flex min-h-[40vh] items-center justify-center gap-3 text-sm text-charcoal-600" role="status"><LoaderCircle className="size-5 animate-spin" />Loading your profile…</div>;
   if (user && (playerId || allowAdmin && isAdmin) && !error) return children;
   const Icon = error ? CircleAlert : user ? MailCheck : Flag;

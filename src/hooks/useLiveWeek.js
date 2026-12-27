@@ -1,7 +1,7 @@
 import { earlierRounds, isChampionshipWeek } from '../lib/series';
 import { demoCards, demoScoresFromCards, demoKey } from '../demo/scorecards';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLeague } from '../LeagueContext';
+import { useLeague } from '../contexts/league';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { supabase, isDemoMode } from '../supabaseClient';
 import { loadLiveWeek, changeScorecard } from '../services/live-scoring-service';

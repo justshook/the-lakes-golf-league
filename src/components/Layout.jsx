@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigate, NavLink, Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Flag, Trophy, Wallet, UsersRound, LogOut, Settings2, LoaderCircle } from 'lucide-react';
-import { useLeague } from '../LeagueContext';
+import { useLeague } from '../contexts/league';
 import { usePlayerSession } from '../contexts/PlayerSessionContext';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
